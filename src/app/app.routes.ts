@@ -208,6 +208,15 @@ export const routes: Routes = [
         path: 'automatizaciones',
         component: AutomatizacionesComponent
       },
+      {
+  path: 'red-profesional',
+  loadComponent: () =>
+    import(
+      './components/red-profesional/red-profesional.component'
+    ).then(
+      m => m.RedProfesionalComponent
+    )
+},
 
       {
         path: 'totems',

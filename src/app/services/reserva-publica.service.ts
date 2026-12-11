@@ -5,11 +5,7 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
-export type EstadoDisponibilidadPublica =
-  | 'muchos'
-  | 'pocos'
-  | 'sin-turnos'
-  | 'sin-atencion';
+export type EstadoDisponibilidadPublica = 'muchos' | 'pocos' | 'sin-turnos' | 'sin-atencion';
 
 export interface DisponibilidadDiaPublica {
   fecha: string;
@@ -19,14 +15,23 @@ export interface DisponibilidadDiaPublica {
   horarios: string[];
 }
 
+export interface AutorizacionesReservaPublica {
+  organizacionId: string;
+  nombreOrganizacion: string;
+  cumpleanosDisponible: boolean;
+  organizacionEmisoraCumpleanosId: string | null;
+  nombreEmisorCumpleanos: string | null;
+  versionConsentimientoCumpleanos: string;
+  intercambioClinicoInternoDisponible: boolean;
+  versionAutorizacionIntercambioClinicoInterno: string;
+}
+
 export interface CrearReservaPublicaPayload {
   profesionalOrganizacionId: string;
   profesionalEspecialidadId: string;
   sucursalId: string;
-
   fecha: string;
   hora: string;
-
   nombre: string;
   apellido: string;
   dni: string;
@@ -34,18 +39,19 @@ export interface CrearReservaPublicaPayload {
   email: string | null;
   telefono: string | null;
   fechaNacimiento: string | null;
-
   obraSocialId: string | null;
   obraSocialNombre: string | null;
   numeroAfiliado: string | null;
   atencionParticular: boolean;
-
   motivoConsulta: string | null;
   observaciones: string | null;
-
   aceptaCondicionesReservaYPrivacidad: boolean;
-
   profesionalMotivoConsultaId?: string | null;
+  autorizaCumpleanos?: boolean;
+  autorizaIntercambioClinicoInterno?: boolean;
+  organizacionEmisoraCumpleanosId?: string | null;
+  versionConsentimientoCumpleanos?: string | null;
+  versionAutorizacionIntercambioClinicoInterno?: string | null;
 }
 
 export interface CrearReservaPublicaRespuesta {
@@ -73,7 +79,6 @@ export interface ConfiguracionReservaPublica {
   permitirElegirProfesional: boolean;
   permitirElegirSucursal: boolean;
   requiereConfirmacion: boolean;
-
   solicitarDni: boolean;
   solicitarEmail: boolean;
   solicitarTelefono: boolean;
@@ -81,7 +86,6 @@ export interface ConfiguracionReservaPublica {
   solicitarObraSocial: boolean;
   solicitarMotivoConsulta: boolean;
   solicitarObservaciones: boolean;
-
   tituloReserva: string | null;
   descripcionReserva: string | null;
 }
@@ -101,21 +105,14 @@ export interface ObraSocialReservaPublica {
 
 export interface SucursalReservaPublica {
   id: string;
-
-  // Contexto de la organización.
   organizacionId?: string;
   nombreOrganizacion?: string;
   organizacionSlug?: string;
-
-  // Relaciones del profesional en destino.
   profesionalSucursalId?: string;
   profesionalOrganizacionId?: string;
   profesionalEspecialidadId?: string;
-
   esExterna?: boolean;
   duracionTurno?: number;
-
-  // Datos públicos de la sucursal.
   nombre: string;
   calle: string;
   altura: string;
@@ -125,8 +122,6 @@ export interface SucursalReservaPublica {
   latitud: number | null;
   longitud: number | null;
   direccion: string;
-
-  // Configuración correspondiente al lugar de atención.
   configuracionReserva?: ConfiguracionReservaPublica | null;
   obrasSociales?: ObraSocialReservaPublica[];
 }
@@ -135,22 +130,17 @@ export interface ProfesionalReservaPublica {
   profesionalId: string;
   profesionalOrganizacionId: string;
   profesionalEspecialidadId: string;
-
   organizacionOrigenId?: string;
-
   nombre: string;
   matricula: string | null;
   slug: string | null;
   fotoUrl: string | null;
   descripcion: string | null;
-
   especialidadId: string;
   especialidad: string;
   duracionTurno: number;
-
   sucursales: SucursalReservaPublica[];
   obrasSociales: ObraSocialReservaPublica[];
-
   tieneSucursalesExternas?: boolean;
 }
 
@@ -158,62 +148,28 @@ export interface ReservaPublicaInicial {
   organizacionId: string;
   nombre: string;
   slug: string;
-
   logoUrl: string | null;
   bannerUrl: string | null;
   colorPrincipal: string;
   colorSecundario: string;
-
   configuracion: ConfiguracionReservaPublica;
-
   especialidades: EspecialidadPublica[];
   obrasSociales: ObraSocialReservaPublica[];
 }
 
-@Injectable({
-  providedIn: 'root'
-})
+@Injectable({ providedIn: 'root' })
 export class ReservaPublicaService {
-
-  private readonly baseUrl =
-    `${environmentProduccion.apiUrl}/publico/reserva`;
-
+  private readonly baseUrl = `${environmentProduccion.apiUrl}/publico/reserva`;
   constructor(private http: HttpClient) {}
 
-  // ==========================================
-  // CARGA INICIAL
-  // ==========================================
-
-  obtenerInicial(
-    slug: string
-  ): Observable<ReservaPublicaInicial> {
-
-    return this.http.get<ReservaPublicaInicial>(
-      `${this.baseUrl}/${encodeURIComponent(slug)}`
-    );
+  obtenerInicial(slug: string): Observable<ReservaPublicaInicial> {
+    return this.http.get<ReservaPublicaInicial>(`${this.baseUrl}/${encodeURIComponent(slug)}`);
   }
 
-  // ==========================================
-  // PROFESIONALES POR ESPECIALIDAD
-  // ==========================================
-
-  obtenerProfesionales(
-    slug: string,
-    especialidadId: string
-  ): Observable<ProfesionalReservaPublica[]> {
-
-    const params = new HttpParams()
-      .set('especialidadId', especialidadId);
-
-    return this.http.get<ProfesionalReservaPublica[]>(
-      `${this.baseUrl}/${encodeURIComponent(slug)}/profesionales`,
-      { params }
-    );
+  obtenerProfesionales(slug: string, especialidadId: string): Observable<ProfesionalReservaPublica[]> {
+    const params = new HttpParams().set('especialidadId', especialidadId);
+    return this.http.get<ProfesionalReservaPublica[]>(`${this.baseUrl}/${encodeURIComponent(slug)}/profesionales`, { params });
   }
-
-  // ==========================================
-  // DISPONIBILIDAD
-  // ==========================================
 
   obtenerDisponibilidad(
     slug: string,
@@ -224,45 +180,33 @@ export class ReservaPublicaService {
     mes: number,
     profesionalMotivoConsultaId?: string | null
   ): Observable<DisponibilidadMesPublica> {
-
     let params = new HttpParams()
-      .set(
-        'profesionalOrganizacionId',
-        profesionalOrganizacionId
-      )
-      .set(
-        'profesionalEspecialidadId',
-        profesionalEspecialidadId
-      )
+      .set('profesionalOrganizacionId', profesionalOrganizacionId)
+      .set('profesionalEspecialidadId', profesionalEspecialidadId)
       .set('sucursalId', sucursalId)
       .set('anio', String(anio))
       .set('mes', String(mes));
-
     if (profesionalMotivoConsultaId) {
-      params = params.set(
-        'motivoConsultaId',
-        profesionalMotivoConsultaId
-      );
+      params = params.set('motivoConsultaId', profesionalMotivoConsultaId);
     }
-
-    return this.http.get<DisponibilidadMesPublica>(
-      `${this.baseUrl}/${encodeURIComponent(slug)}/disponibilidad`,
-      { params }
-    );
+    return this.http.get<DisponibilidadMesPublica>(`${this.baseUrl}/${encodeURIComponent(slug)}/disponibilidad`, { params });
   }
 
-  // ==========================================
-  // CREAR TURNO
-  // ==========================================
-
-  crearTurno(
+  // Usar las relaciones de la sucursal seleccionada, incluso si es externa.
+  obtenerAutorizaciones(
     slug: string,
-    payload: CrearReservaPublicaPayload
-  ): Observable<CrearReservaPublicaRespuesta> {
+    profesionalOrganizacionId: string,
+    profesionalEspecialidadId: string,
+    sucursalId: string
+  ): Observable<AutorizacionesReservaPublica> {
+    const params = new HttpParams()
+      .set('profesionalOrganizacionId', profesionalOrganizacionId)
+      .set('profesionalEspecialidadId', profesionalEspecialidadId)
+      .set('sucursalId', sucursalId);
+    return this.http.get<AutorizacionesReservaPublica>(`${this.baseUrl}/${encodeURIComponent(slug)}/autorizaciones`, { params });
+  }
 
-    return this.http.post<CrearReservaPublicaRespuesta>(
-      `${this.baseUrl}/${encodeURIComponent(slug)}/turno`,
-      payload
-    );
+  crearTurno(slug: string, payload: CrearReservaPublicaPayload): Observable<CrearReservaPublicaRespuesta> {
+    return this.http.post<CrearReservaPublicaRespuesta>(`${this.baseUrl}/${encodeURIComponent(slug)}/turno`, payload);
   }
 }

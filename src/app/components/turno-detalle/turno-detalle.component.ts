@@ -378,7 +378,7 @@ export class TurnoDetalleComponent
   async confirmarTurno():
     Promise<void> {
 
-    if (!this.turnoId) {
+    if (!this.turnoId || this.accionEnCurso || !this.puedeConfirmar()) {
       return;
     }
 
@@ -405,6 +405,8 @@ export class TurnoDetalleComponent
     }
 
 
+    if (this.accionEnCurso || !this.puedeConfirmar()) return;
+
     this.ejecutarCambioEstado(
       this.turnosService
       .confirmarTurno(
@@ -423,7 +425,7 @@ export class TurnoDetalleComponent
 
   checkIn(): void {
 
-    if (!this.turnoId) {
+    if (!this.turnoId || this.accionEnCurso || !this.puedeCheckIn()) {
       return;
     }
 
@@ -446,7 +448,7 @@ export class TurnoDetalleComponent
 
   iniciarAtencion(): void {
 
-    if (!this.turnoId) {
+    if (!this.turnoId || this.accionEnCurso || !this.puedeIniciar()) {
       return;
     }
 
@@ -470,7 +472,7 @@ export class TurnoDetalleComponent
   async finalizarAtencion():
     Promise<void> {
 
-    if (!this.turnoId) {
+    if (!this.turnoId || this.accionEnCurso || !this.puedeFinalizar()) {
       return;
     }
 
@@ -497,6 +499,8 @@ export class TurnoDetalleComponent
     }
 
 
+    if (this.accionEnCurso || !this.puedeFinalizar()) return;
+
     this.ejecutarCambioEstado(
       this.turnosService
       .finalizarAtencion(
@@ -516,7 +520,7 @@ export class TurnoDetalleComponent
   async registrarNoAsistio():
     Promise<void> {
 
-    if (!this.turnoId) {
+    if (!this.turnoId || this.accionEnCurso || !this.puedeNoAsistio()) {
       return;
     }
 
@@ -543,6 +547,8 @@ export class TurnoDetalleComponent
     }
 
 
+    if (this.accionEnCurso || !this.puedeNoAsistio()) return;
+
     this.ejecutarCambioEstado(
       this.turnosService
       .registrarNoAsistio(
@@ -562,7 +568,7 @@ export class TurnoDetalleComponent
   async cancelarTurno():
     Promise<void> {
 
-    if (!this.turnoId) {
+    if (!this.turnoId || this.accionEnCurso || !this.puedeCancelar()) {
       return;
     }
 
@@ -603,6 +609,8 @@ export class TurnoDetalleComponent
       return;
     }
 
+
+    if (this.accionEnCurso || !this.puedeCancelar()) return;
 
     this.ejecutarCambioEstado(
       this.turnosService
@@ -679,8 +687,8 @@ export class TurnoDetalleComponent
 
 
     return [
-      'confirmado',
-      'ensala'
+      'pendiente',
+      'confirmado'
     ].includes(
       estado
     );
@@ -723,9 +731,8 @@ export class TurnoDetalleComponent
     return [
       'enatencion',
       'atendido'
-    ].includes(
-      estado
-    );
+    ].includes(estado) || (estado === 'finalizadoautomaticamente' &&
+      this.tieneCierreAutomatico() && this.estadoPrevioCierre() === 'enatencion');
   }
 
 
@@ -1008,8 +1015,8 @@ export class TurnoDetalleComponent
 
 
     if (
-      typeof estado ===
-      'number'
+      typeof estado === 'number' ||
+      (typeof estado === 'string' && /^[1-8]$/.test(estado.trim()))
     ) {
 
       const mapa: {
@@ -1036,12 +1043,13 @@ export class TurnoDetalleComponent
           'cancelado',
 
         7:
-          'noasistio'
+          'noasistio',
+        8: 'finalizadoautomaticamente'
       };
 
 
       return (
-        mapa[estado] ??
+        mapa[Number(estado)] ??
         ''
       );
     }
@@ -1101,7 +1109,8 @@ export class TurnoDetalleComponent
         'Cancelado',
 
       noasistio:
-        'No asistió'
+        'No asistió',
+      finalizadoautomaticamente: 'Finalizado automáticamente'
     };
 
 
@@ -1112,6 +1121,31 @@ export class TurnoDetalleComponent
   }
 
 
+  tieneCierreAutomatico(): boolean {
+    return !!(this.turno?.fechaCierreAutomatico ?? this.turno?.fecha_cierre_automatico);
+  }
+
+  estadoPrevioCierre(): string {
+    return this.normalizarEstado(this.turno?.estadoPrevioCierreAutomatico ?? this.turno?.estado_previo_cierre_automatico);
+  }
+
+  mostrarCierreAutomatico(): boolean {
+    const estado = this.normalizarEstado(this.turno?.estado);
+    return estado === 'finalizadoautomaticamente' || (estado === 'noasistio' && this.tieneCierreAutomatico());
+  }
+
+  textoEstadoPrevioCierre(): string {
+    const mapa: Record<string, string> = { pendiente: 'Pendiente', confirmado: 'Confirmado', ensala: 'En sala', enatencion: 'En atención' };
+    return mapa[this.estadoPrevioCierre()] ?? 'No informado';
+  }
+
+  fechaCierreVisual(): string {
+    const valor = this.turno?.fechaCierreAutomatico ?? this.turno?.fecha_cierre_automatico;
+    if (!valor) return 'No informada';
+    const fecha = new Date(valor);
+    return Number.isNaN(fecha.getTime()) ? 'No informada' : fecha.toLocaleString('es-AR');
+  }
+
   obtenerClaseEstado(): string {
 
     const estado =
@@ -1121,7 +1155,7 @@ export class TurnoDetalleComponent
 
 
     return (
-      `status-${estado}`
+      estado === 'finalizadoautomaticamente' ? 'status-finalizado-automaticamente' : `status-${estado}`
     );
   }
 

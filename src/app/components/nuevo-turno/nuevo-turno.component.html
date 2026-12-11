@@ -182,11 +182,7 @@
 
         class="step-item"
 
-        *ngIf="
-
-          !esProfesionalSolo
-
-        "
+        
 
         [class.active]="
 
@@ -268,7 +264,7 @@
 
         <div class="step-number">
 
-          {{ esProfesionalSolo ? 2 : 3 }}
+          3
 
         </div>
 
@@ -330,7 +326,7 @@
 
         <div class="step-number">
 
-          {{ esProfesionalSolo ? 3 : 4 }}
+          4
 
         </div>
 
@@ -392,7 +388,7 @@
 
         <div class="step-number">
 
-          {{ esProfesionalSolo ? 4 : 5 }}
+          5
 
         </div>
 
@@ -448,7 +444,7 @@
 
         <div class="step-number">
 
-          {{ esProfesionalSolo ? 5 : 6 }}
+          6
 
         </div>
 
@@ -564,7 +560,7 @@
 
       <p>
 
-        Buscá por nombre o DNI.
+        Buscá por nombre entre tus pacientes autorizados o ingresá el DNI completo para reservar a cualquier paciente de esta organización.
 
       </p>
 
@@ -602,7 +598,7 @@
 
         placeholder="
 
-          Buscar paciente...
+          Nombre o DNI completo...
 
         "
 
@@ -758,123 +754,17 @@
 
 
 
-      <div
-
-        class="patient-not-found"
-
-        *ngIf="
-
-          pacientesFiltrados.length === 0
-
-        "
-
-      >
-
-
-
-        <div class="not-found-icon">
-
-          +
-
-        </div>
-
-
-
-
-
-        <div class="not-found-content">
-
-
-
-          <strong>
-
-            No encontramos este paciente
-
-          </strong>
-
-
-
-          <p>
-
-
-
-            <ng-container
-
-              *ngIf="
-
-                busquedaPaciente.trim()
-
-              "
-
-            >
-
-              No existe ningún paciente
-
-              registrado con
-
-              <b>
-
-                {{ busquedaPaciente }}
-
-              </b>.
-
-            </ng-container>
-
-
-
-
-
-            <ng-container
-
-              *ngIf="
-
-                !busquedaPaciente.trim()
-
-              "
-
-            >
-
-              No hay pacientes disponibles
-
-              para seleccionar.
-
-            </ng-container>
-
-
-
-          </p>
-
-
-
-        </div>
-
-
-
-
-
-        <button
-
-          type="button"
-
-          class="create-patient-button"
-
-          (click)="
-
-            abrirCrearPaciente()
-
-          "
-
-        >
-
-          + Crear paciente
-
-        </button>
-
-
-
+      <div class="patient-not-found" *ngIf="errorBusquedaPaciente">
+        <p>{{ errorBusquedaPaciente }}</p>
+        <button type="button" class="secondary-button" (click)="buscarPaciente()">Reintentar</button>
       </div>
-
-
+      <div class="patient-not-found" *ngIf="!errorBusquedaPaciente && pacientesFiltrados.length === 0">
+        <div class="not-found-content">
+          <strong>{{ dniNoEncontrado ? 'No encontramos este DNI' : 'No hay coincidencias visibles' }}</strong>
+          <p>{{ dniNoEncontrado ? 'Podés registrar al paciente.' : 'Ingresá el DNI completo (7 u 8 dígitos) para buscar en toda la organización o registrar un paciente nuevo.' }}</p>
+        </div>
+        <button type="button" class="create-patient-button" *ngIf="dniNoEncontrado" (click)="abrirCrearPaciente()">+ Crear paciente</button>
+      </div>
 
     </div>
 
@@ -2293,7 +2183,7 @@
 
   <div class="section-header">
 
-    <span class="eyebrow">PASO 4</span>
+    <span class="eyebrow">PASO 5</span>
 
 
 
@@ -2887,7 +2777,7 @@
 
           <p>
 
-            {{ cupoSobreturnos?.permitido && !cupoSobreturnosAgotado ? 'Podés asignar un sobreturno o elegir otra fecha.' : 'Seleccioná otra fecha disponible.' }}
+            {{ puedeConsultarSobreturnos && cupoSobreturnos?.permitido && !cupoSobreturnosAgotado ? 'Podés asignar un sobreturno o elegir otra fecha.' : 'Seleccioná otra fecha disponible.' }}
 
           </p>
 
@@ -2896,12 +2786,12 @@
 
 
               <!-- SOBRETURNOS: también disponible si no quedan horarios normales -->
-        <p class="sobreturno-estado" *ngIf="cargandoSobreturnos">Consultando sobreturnos...</p>
-        <div class="sobreturno-estado" *ngIf="errorCupoSobreturnos">
+        <p class="sobreturno-estado" *ngIf="puedeConsultarSobreturnos && cargandoSobreturnos">Consultando sobreturnos...</p>
+        <div class="sobreturno-estado" *ngIf="puedeConsultarSobreturnos && errorCupoSobreturnos">
           No se pudo consultar la disponibilidad de sobreturnos.
           <button type="button" class="secondary-button" (click)="cargarCupoSobreturnos()">Reintentar</button>
         </div>
-        <div class="sobreturno-panel" *ngIf="cupoSobreturnos?.permitido" [class.sobreturno-abierto]="esSobreturno">
+        <div class="sobreturno-panel" *ngIf="puedeConsultarSobreturnos && cupoSobreturnos?.permitido" [class.sobreturno-abierto]="esSobreturno">
           <button type="button" class="sobreturno-toggle" (click)="alternarSobreturno()"
             [attr.aria-expanded]="esSobreturno" [disabled]="cupoSobreturnosAgotado && !esSobreturno">
             <span class="sobreturno-icon"><i class="fas fa-calendar-plus" aria-hidden="true"></i></span>

@@ -412,6 +412,12 @@
 
 
 
+    <aside class="cierre-automatico-info" *ngIf="mostrarCierreAutomatico()">
+      <strong>Cierre automático del turno</strong>
+      <span>Estado anterior: {{ textoEstadoPrevioCierre() }} · Fecha: {{ fechaCierreVisual() }}</span>
+      <p>El sistema cerró administrativamente el turno vencido. Esto no implica el cierre de una evolución clínica.</p>
+    </aside>
+
     <nav class="turno-tabs">
 
 

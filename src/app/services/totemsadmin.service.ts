@@ -10,6 +10,8 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
+
+
 export type AlcanceTotem = 'SUCURSAL' | 'PISOS' | 'TODAS';
 export type OrientacionTotem = 'AUTO' | 'VERTICAL' | 'HORIZONTAL';
 export type FuenteTotem = 'SISTEMA' | 'INTER' | 'POPPINS' | 'MONTSERRAT' | 'ROBOTO';

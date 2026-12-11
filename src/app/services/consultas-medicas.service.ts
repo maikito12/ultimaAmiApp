@@ -1,14 +1,13 @@
+
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environmentProduccion } from '../../environments/environment';
 
 
-
-
-
-
-
+// ==========================================
+// INTERFACES
+// ==========================================
 
 export interface ConsultaMedicaArchivo {
   id: string;
@@ -17,6 +16,8 @@ export interface ConsultaMedicaArchivo {
   tipoArchivo?: string | null;
   url: string;
   createdAt: string;
+
+  compartirConEquipo?: boolean;
 }
 
 export interface ConsultaMedicaAdenda {
@@ -25,97 +26,117 @@ export interface ConsultaMedicaAdenda {
   createdAt: string;
   profesionalOrganizacionId: string;
   profesionalNombre: string;
+
+  compartirConEquipo?: boolean;
 }
+
 export interface ConsultaMedica {
   id: string;
-
   turnoId: string | null;
-
   pacienteId: string;
-
   profesionalOrganizacionId: string;
-
   profesionalEspecialidadId: string;
 
   fecha: string;
-estado: number;
+  estado: number;
+  cerradaAt?: string | null;
 
-cerradaAt?: string | null;
+  adendas: ConsultaMedicaAdenda[];
 
-adendas: ConsultaMedicaAdenda[];
   profesionalNombre: string;
-
   especialidadNombre: string;
 
   motivoConsulta?: string | null;
-
   diagnostico?: string | null;
-
   tratamiento?: string | null;
-
   indicaciones?: string | null;
-
   proximoControl?: string | null;
 
   datosConsulta?: Record<string, any> | null;
 
+  // ==========================================
+  // HISTORIA CLÍNICA INTERDISCIPLINARIA
+  // ==========================================
+
+  notasPrivadas?: string | null;
+  resumenCompartido?: string | null;
+  recomendacionesCompartidas?: string | null;
+
+  compartirConEquipo?: boolean;
+  compartirContenidoClinico?: boolean;
+
+  esConsultaPropia?: boolean;
+  puedeEditar?: boolean;
+// Continuidad clínica entre organizaciones
+organizacionOrigenId?: string;
+organizacionOrigenNombre?: string;
+esDeOtraOrganizacion?: boolean;
   archivos: ConsultaMedicaArchivo[];
 }
-
 
 export interface GuardarConsultaMedica {
   turnoId?: string | null;
 
   motivoConsulta?: string | null;
-
   diagnostico?: string | null;
-
   tratamiento?: string | null;
-
   indicaciones?: string | null;
-
   proximoControl?: string | null;
 
   datosConsulta?: Record<string, any> | null;
-}
 
+  // Privacidad y contenido compartido
+
+  notasPrivadas?: string | null;
+  resumenCompartido?: string | null;
+  recomendacionesCompartidas?: string | null;
+
+  compartirConEquipo?: boolean;
+  compartirContenidoClinico?: boolean;
+}
 
 export interface CrearConsultaManual {
   pacienteId: string;
-
   profesionalEspecialidadId: string;
 
   motivoConsulta?: string | null;
-
   diagnostico?: string | null;
-
   tratamiento?: string | null;
-
   indicaciones?: string | null;
-
   proximoControl?: string | null;
 
   datosConsulta?: Record<string, any> | null;
-}
 
+  // Privacidad y contenido compartido
+
+  notasPrivadas?: string | null;
+  resumenCompartido?: string | null;
+  recomendacionesCompartidas?: string | null;
+
+  compartirConEquipo?: boolean;
+  compartirContenidoClinico?: boolean;
+}
 
 export interface ConsultaManualEspecialidad {
   profesionalEspecialidadId: string;
-
   especialidadId: string;
-
   nombre: string;
 }
 
-
 export interface ConsultaManualContexto {
   profesionalOrganizacionId: string;
-
   profesionalNombre: string;
-
   especialidades: ConsultaManualEspecialidad[];
 }
 
+export interface RespuestaOperacionClinica {
+  success: boolean;
+  message: string;
+}
+
+// ==========================================
+// SERVICIO
+// ==========================================
 
 @Injectable({
   providedIn: 'root'
@@ -128,11 +149,9 @@ export class ConsultasMedicasService {
   private readonly URL_ARCHIVOS =
     `${this.URL_BASE}/archivos`;
 
-
   constructor(
     private readonly http: HttpClient
   ) {}
-
 
   // ==========================================
   // HISTORIA DEL PACIENTE
@@ -147,7 +166,6 @@ export class ConsultasMedicasService {
     );
   }
 
-
   // ==========================================
   // CONTEXTO PARA EVOLUCIÓN MANUAL
   // ==========================================
@@ -159,7 +177,6 @@ export class ConsultasMedicasService {
       `${this.URL_BASE}/manual/contexto`
     );
   }
-
 
   // ==========================================
   // DETALLE
@@ -173,7 +190,6 @@ export class ConsultasMedicasService {
       `${this.URL_BASE}/${consultaId}`
     );
   }
-
 
   // ==========================================
   // CREAR DESDE TURNO
@@ -189,7 +205,6 @@ export class ConsultasMedicasService {
     );
   }
 
-
   // ==========================================
   // CREAR MANUAL DESDE PACIENTE
   // ==========================================
@@ -204,9 +219,8 @@ export class ConsultasMedicasService {
     );
   }
 
-
   // ==========================================
-  // ACTUALIZAR
+  // ACTUALIZAR CONSULTA
   // ==========================================
 
   actualizar(
@@ -220,42 +234,39 @@ export class ConsultasMedicasService {
     );
   }
 
-// ==========================================
-// FINALIZAR / CERRAR CONSULTA
-// ==========================================
+  // ==========================================
+  // FINALIZAR / CERRAR CONSULTA
+  // ==========================================
 
-cerrar(
-  consultaId: string
-): Observable<ConsultaMedica> {
+  cerrar(
+    consultaId: string
+  ): Observable<ConsultaMedica> {
 
-  return this.http.post<ConsultaMedica>(
-    `${this.URL_BASE}/${consultaId}/cerrar`,
-    {}
-  );
-}
+    return this.http.post<ConsultaMedica>(
+      `${this.URL_BASE}/${consultaId}/cerrar`,
+      {}
+    );
+  }
 
-// ==========================================
-// ADENDAS
-// ==========================================
+  // ==========================================
+  // ADENDAS
+  // ==========================================
 
-crearAdenda(
-  consultaId: string,
-  contenido: string
-): Observable<{
-  success: boolean;
-  message: string;
-}> {
+  crearAdenda(
+    consultaId: string,
+    contenido: string,
+    compartirConEquipo: boolean = false
+  ): Observable<RespuestaOperacionClinica> {
 
-  return this.http.post<{
-    success: boolean;
-    message: string;
-  }>(
-    `${this.URL_BASE}/${consultaId}/adendas`,
-    {
-      contenido
-    }
-  );
-}
+    return this.http.post<RespuestaOperacionClinica>(
+      `${this.URL_BASE}/${consultaId}/adendas`,
+      {
+        contenido,
+        compartirConEquipo
+      }
+    );
+  }
+
   // ==========================================
   // ELIMINAR / BAJA LÓGICA
   // ==========================================
@@ -269,9 +280,8 @@ crearAdenda(
     );
   }
 
-
   // ==========================================
-  // ARCHIVOS
+  // SUBIR ARCHIVOS
   // ==========================================
 
   subirArchivo(
@@ -279,8 +289,7 @@ crearAdenda(
     archivo: File
   ): Observable<ConsultaMedicaArchivo> {
 
-    const formData =
-      new FormData();
+    const formData = new FormData();
 
     formData.append(
       'ConsultaMedicaId',
@@ -299,6 +308,9 @@ crearAdenda(
     );
   }
 
+  // ==========================================
+  // OBTENER ARCHIVOS
+  // ==========================================
 
   obtenerArchivos(
     consultaMedicaId: string
@@ -308,8 +320,6 @@ crearAdenda(
       `${this.URL_ARCHIVOS}/${consultaMedicaId}`
     );
   }
-
-
 
   // ==========================================
   // RENOMBRAR ARCHIVO
@@ -328,6 +338,9 @@ crearAdenda(
     );
   }
 
+  // ==========================================
+  // ELIMINAR ARCHIVO
+  // ==========================================
 
   eliminarArchivo(
     archivoId: string
@@ -335,6 +348,61 @@ crearAdenda(
 
     return this.http.delete<void>(
       `${this.URL_ARCHIVOS}/${archivoId}`
+    );
+  }
+
+  // ==========================================
+  // VISIBILIDAD INTERDISCIPLINARIA
+  // CONSULTA COMPLETA
+  // ==========================================
+
+  actualizarVisibilidad(
+    consultaId: string,
+    compartir: boolean
+  ): Observable<RespuestaOperacionClinica> {
+
+    return this.http.patch<RespuestaOperacionClinica>(
+      `${this.URL_BASE}/${consultaId}/visibilidad`,
+      {
+        compartirConEquipo: compartir,
+        compartirContenidoClinico: compartir
+      }
+    );
+  }
+
+  // ==========================================
+  // VISIBILIDAD DE ARCHIVOS
+  // ==========================================
+
+  actualizarVisibilidadArchivo(
+    consultaId: string,
+    archivoId: string,
+    compartir: boolean
+  ): Observable<RespuestaOperacionClinica> {
+
+    return this.http.patch<RespuestaOperacionClinica>(
+      `${this.URL_BASE}/${consultaId}/archivos/${archivoId}/visibilidad`,
+      {
+        compartirConEquipo: compartir
+      }
+    );
+  }
+
+  // ==========================================
+  // VISIBILIDAD DE ADENDAS
+  // ==========================================
+
+  actualizarVisibilidadAdenda(
+    consultaId: string,
+    adendaId: string,
+    compartir: boolean
+  ): Observable<RespuestaOperacionClinica> {
+
+    return this.http.patch<RespuestaOperacionClinica>(
+      `${this.URL_BASE}/${consultaId}/adendas/${adendaId}/visibilidad`,
+      {
+        compartirConEquipo: compartir
+      }
     );
   }
 }

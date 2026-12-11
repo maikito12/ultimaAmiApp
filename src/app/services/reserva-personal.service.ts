@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environmentProduccion } from '../../environments/environment';
 
 
+
 export type ModoReservaPersonal = 0 | 1 | 2;
 
 // ==========================================

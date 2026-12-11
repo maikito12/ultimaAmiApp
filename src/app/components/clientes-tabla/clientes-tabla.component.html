@@ -33,254 +33,75 @@
   <!-- ===================================================== -->
 
   <section class="filters-card">
-
-    <div class="search-box">
-
-      <span class="search-icon">
-        ⌕
-      </span>
-
-      <input
-        type="text"
-        [(ngModel)]="filtroTexto"
-        (input)="aplicarFiltros()"
-        placeholder="Buscar por nombre, DNI, teléfono o email..."
-      >
-
+    <div class="search-box"><span class="search-icon">⌕</span><input type="text" maxlength="150" aria-label="Buscar pacientes" [(ngModel)]="filtroTexto" (input)="aplicarFiltros()" placeholder="Buscar por nombre, DNI, teléfono o email..."></div>
+    <button type="button" class="btn-clear" *ngIf="filtroTexto" (click)="limpiarFiltros()">Limpiar</button>
+    <div class="patient-tabs" aria-label="Filtrar pacientes">
+      <button type="button" [class.active]="tipo === 'todos'" [attr.aria-pressed]="tipo === 'todos'" (click)="cambiarTipo('todos')">Todos</button>
+      <button type="button" [class.active]="tipo === 'propios'" [attr.aria-pressed]="tipo === 'propios'" (click)="cambiarTipo('propios')">Mis pacientes</button>
+      <button type="button" [class.active]="tipo === 'recibidos'" [attr.aria-pressed]="tipo === 'recibidos'" (click)="cambiarTipo('recibidos')">Recibidos</button>
+      <button type="button" [class.active]="tipo === 'enviados'" [attr.aria-pressed]="tipo === 'enviados'" (click)="cambiarTipo('enviados')">Enviados</button>
     </div>
-
-    <button
-      type="button"
-      class="btn-clear"
-      *ngIf="filtroTexto"
-      (click)="limpiarFiltros()"
-    >
-      Limpiar
-    </button>
-
   </section>
-
-
-  <!-- ===================================================== -->
-  <!-- CARGANDO -->
-  <!-- ===================================================== -->
-
-  <div
-    class="loading-state"
-    *ngIf="cargando"
-  >
-
-    <div class="spinner"></div>
-
-    <span>
-      Cargando pacientes...
-    </span>
-
-  </div>
-
-
-  <!-- ===================================================== -->
-  <!-- EMPTY -->
-  <!-- ===================================================== -->
-
-  <section
-    class="empty-state"
-    *ngIf="
-      !cargando &&
-      pacientesFiltrados.length === 0
-    "
-  >
-
-    <div class="empty-icon">
-      ♙
-    </div>
-
-    <h3>
-      No encontramos pacientes
-    </h3>
-
-    <p>
-      Podés registrar un paciente nuevo o modificar la búsqueda.
-    </p>
-
-    <button
-      type="button"
-      (click)="crearNuevo()"
-    >
-      + Nuevo paciente
-    </button>
-
-  </section>
-
-
-  <!-- ===================================================== -->
-  <!-- GRID -->
-  <!-- ===================================================== -->
-
-  <section
-    class="patients-grid"
-    *ngIf="
-      !cargando &&
-      pacientesFiltrados.length > 0
-    "
-  >
-
-    <article
-      class="patient-card"
-      *ngFor="
-        let paciente
-        of pacientesFiltrados
-      "
-    >
-
-      <!-- HEADER CARD -->
-
+  <div class="loading-state" *ngIf="cargando" role="status"><div class="spinner"></div>Cargando pacientes...</div>
+  <section class="empty-state" *ngIf="!cargando && errorListado" role="alert"><h3>No pudimos cargar los pacientes</h3><p>Volvé a intentar.</p><button type="button" (click)="cargarPacientes()">Reintentar</button></section>
+  <section class="empty-state" *ngIf="!cargando && !errorListado && !pacientesFiltrados.length"><h3>No encontramos pacientes</h3><p>{{ tipo === 'enviados' ? 'No hay historias enviadas para mostrar.' : tipo === 'recibidos' ? 'No hay historias recibidas vigentes.' : 'Modificá la búsqueda o registrá un paciente nuevo.' }}</p><button type="button" (click)="limpiarFiltros()">Ver todos</button></section>
+  <section class="patients-grid" *ngIf="!cargando && !errorListado && pacientesFiltrados.length">
+    <article class="patient-card" *ngFor="let paciente of pacientesFiltrados">
       <div class="patient-card-header">
-
-        <div class="avatar">
-          {{
-            obtenerIniciales(
-              paciente
-            )
-          }}
-        </div>
-
-        <div class="patient-name">
-
-          <h3>
-            {{
-              obtenerNombreCompleto(
-                paciente
-              )
-            }}
-          </h3>
-
-          <span>
-            DNI {{ paciente.dni }}
-          </span>
-
-        </div>
-
-        <button
-          type="button"
-          class="btn-more"
-          title="Ver ficha"
-          (click)="abrirFicha(paciente)"
-        >
-          →
-        </button>
-
+        <div class="avatar">{{ obtenerIniciales(paciente) }}</div>
+        <div class="patient-name"><h3>{{ obtenerNombreCompleto(paciente) }}</h3><span *ngIf="paciente.pacienteLocalId">DNI {{ paciente.dni || '—' }}</span><span *ngIf="!paciente.pacienteLocalId">Paciente externo</span></div>
+        <button type="button" class="btn-more" aria-label="Abrir paciente" (click)="abrirFicha(paciente)">→</button>
       </div>
-
-
-      <!-- BODY -->
-
-      <div class="patient-card-body">
-
-        <div class="info-item">
-
-          <span class="info-label">
-            Teléfono
-          </span>
-
-          <span class="info-value">
-            {{
-              paciente.telefono ||
-              'Sin teléfono'
-            }}
-          </span>
-
-        </div>
-
-
-        <div class="info-item">
-
-          <span class="info-label">
-            Email
-          </span>
-
-          <span
-            class="info-value truncate"
-          >
-            {{
-              paciente.email ||
-              'Sin email'
-            }}
-          </span>
-
-        </div>
-
-
-        <div class="info-item">
-
-          <span class="info-label">
-            Obra social
-          </span>
-
-          <span class="info-value">
-            {{
-              paciente.obra_social ||
-              'Particular'
-            }}
-          </span>
-
-        </div>
-
-
-        <div class="info-item">
-
-          <span class="info-label">
-            Edad
-          </span>
-
-          <span class="info-value">
-
-            <ng-container
-              *ngIf="
-                obtenerEdad(paciente)
-                !== null
-              "
-            >
-              {{
-                obtenerEdad(paciente)
-              }}
-              años
-            </ng-container>
-
-            <ng-container
-              *ngIf="
-                obtenerEdad(paciente)
-                === null
-              "
-            >
-              -
-            </ng-container>
-
-          </span>
-
-        </div>
-
+      <div class="patient-card-body" *ngIf="paciente.pacienteLocalId; else externo">
+        <div class="info-item"><span class="info-label">Teléfono</span><span class="info-value">{{ paciente.telefono || 'Sin teléfono' }}</span></div>
+        <div class="info-item"><span class="info-label">Email</span><span class="info-value truncate">{{ paciente.email || 'Sin email' }}</span></div>
+        <div class="info-item"><span class="info-label">Obra social</span><span class="info-value">{{ paciente.obraSocial || 'Particular' }}</span></div>
       </div>
-
-
-      <!-- FOOTER -->
-
+      <ng-template #externo><div class="external-copy">Historia recibida de otro profesional. Acceso de solo lectura.</div></ng-template>
       <div class="patient-card-footer">
-
-        <button
-          type="button"
-          class="btn-view"
-          (click)="abrirFicha(paciente)"
-        >
-          Ver ficha
-        </button>
-
+        <span class="shared-label" *ngIf="paciente.tieneHistoriaCompartida">Historias recibidas · {{ paciente.cantidadHistoriasCompartidas }}</span>
+        <span class="shared-label sent-label" *ngIf="paciente.tieneHistoriaEnviada">Historias enviadas · {{ paciente.cantidadHistoriasEnviadas }} · {{ paciente.cantidadProfesionalesDestinatarios }} profesionales</span>
+        <button type="button" class="btn-view" (click)="abrirFicha(paciente)">{{ paciente.pacienteLocalId ? 'Ver ficha' : 'Ver historias recibidas' }}</button>
+        <button type="button" class="btn-view manage-access" *ngIf="paciente.pacienteLocalId && paciente.tieneHistoriaEnviada" (click)="gestionarAccesos(paciente)">Gestionar accesos</button>
       </div>
-
     </article>
-
   </section>
-
+  <nav class="patient-pagination" *ngIf="!cargando && !errorListado && totalItems > 0" aria-label="Paginación de pacientes">
+    <span>Mostrando {{ desde }}–{{ hasta }} de {{ totalItems }} pacientes</span>
+    <div class="pagination-buttons"><button type="button" [disabled]="pagina <= 1" (click)="cambiarPagina(pagina - 1)" aria-label="Página anterior">‹</button><button type="button" *ngFor="let n of paginas" [class.active]="n === pagina" [attr.aria-current]="n === pagina ? 'page' : null" (click)="cambiarPagina(n)">{{ n }}</button><button type="button" [disabled]="pagina >= totalPages" (click)="cambiarPagina(pagina + 1)" aria-label="Página siguiente">›</button></div>
+  </nav>
+  <div class="modal-overlay" *ngIf="pacienteEnviado as paciente" (click)="cerrarEnvios()">
+    <section class="modal-card detail-modal" role="dialog" aria-modal="true" aria-label="Gestionar accesos" (click)="$event.stopPropagation()">
+      <header class="modal-header"><div><h2>Gestionar accesos</h2><p>{{ obtenerNombreCompleto(paciente) }} · Historias enviadas</p></div><button type="button" class="btn-close" [disabled]="revocando" (click)="cerrarEnvios()" aria-label="Cerrar">×</button></header>
+      <div class="detail-body">
+        <p *ngIf="cargandoEnvios" role="status">Consultando accesos...</p>
+        <p *ngIf="errorEnvios" role="alert">No pudimos consultar los envíos. <button type="button" class="btn-edit" (click)="cargarEnvios()">Reintentar</button></p>
+        <p *ngIf="!cargandoEnvios && !errorEnvios && !envios.length">No hay historias enviadas.</p>
+        <article class="sent-history" *ngFor="let historia of envios">
+          <div class="history-row"><div><strong>{{ historia.destinatarioNombre }}</strong><p>{{ historia.cantidadEvoluciones }} evoluciones · {{ historia.cantidadArchivos }} archivos</p></div><span class="access-status" [class.active-access]="estadoEnvio(historia) === 'Vigente'">{{ estadoEnvio(historia) }}</span></div>
+          <p>Enviado: {{ historia.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+          <p>Vencimiento: {{ historia.venceAt ? (historia.venceAt | date:'dd/MM/yyyy HH:mm') : 'Sin vencimiento' }}</p>
+          <p *ngIf="historia.revocadaAt">Revocado: {{ historia.revocadaAt | date:'dd/MM/yyyy HH:mm' }}</p>
+          <button type="button" class="btn-delete" *ngIf="historia.puedeRevocar && !historia.revocadaAt" [disabled]="revocando || !!envioSeleccionado" (click)="prepararRevocacion(historia)">Revocar acceso</button>
+          <div class="revoke-form" *ngIf="envioSeleccionado?.id === historia.id">
+            <p>Se revocará este permiso individual. No se eliminan las copias que el destinatario pudiera haber realizado.</p>
+            <div class="form-field"><label for="motivo-revocacion-envio">Motivo de revocación</label><textarea id="motivo-revocacion-envio" maxlength="500" [(ngModel)]="motivoRevocacion" [disabled]="revocando"></textarea></div>
+            <div class="revoke-actions"><button type="button" class="btn-secondary" [disabled]="revocando" (click)="envioSeleccionado = null; motivoRevocacion = ''">Cancelar</button><button type="button" class="btn-delete" [disabled]="revocando || !motivoRevocacion.trim()" (click)="confirmarRevocacion()">{{ revocando ? 'Revocando...' : 'Confirmar revocación' }}</button></div>
+          </div>
+        </article>
+      </div>
+      <footer class="modal-footer"><button type="button" class="btn-secondary" [disabled]="revocando || cargandoEnvios || !!envioSeleccionado" (click)="cargarEnvios()">Actualizar accesos</button><button type="button" class="btn-secondary" [disabled]="revocando" (click)="cerrarEnvios()">Cerrar</button></footer>
+    </section>
+  </div>
+  <div class="modal-overlay" *ngIf="pacienteExterno && !comparticionId" (click)="cerrarHistorias()">
+    <div class="modal-card detail-modal" role="dialog" aria-label="Historias recibidas" (click)="$event.stopPropagation()">
+      <header class="modal-header"><div><h2>Historias recibidas</h2><p>{{ obtenerNombreCompleto(pacienteExterno) }}</p></div><button type="button" class="btn-close" (click)="cerrarHistorias()" aria-label="Cerrar">×</button></header>
+      <div class="detail-body"><p *ngIf="cargandoHistorias">Consultando accesos...</p><p *ngIf="errorHistorias">No pudimos consultar las historias.</p><p *ngIf="!cargandoHistorias && !errorHistorias && !historias.length">No hay accesos vigentes.</p>
+        <div class="history-row" *ngFor="let historia of historias"><div><strong>{{ historia.remitenteNombre }}</strong><p>{{ historia.organizacionNombre }} · {{ historia.cantidadEvoluciones }} evoluciones</p></div><button type="button" class="btn-edit" (click)="comparticionId = historia.id">Abrir</button></div>
+      </div>
+    </div>
+  </div>
+  <app-historia-clinica-compartida *ngIf="comparticionId as id" [comparticionId]="id" (cerrar)="cerrarVisualizador()"></app-historia-clinica-compartida>
 
   <!-- ===================================================== -->
   <!-- MODAL DETALLE -->

@@ -102,6 +102,13 @@
 
 
       <div class="header-actions">
+        <button *ngIf="puedeAccederClinica" type="button" class="secondary-button compartir-clinica-btn"
+          [disabled]="!puedeCompartirHistoria || cargandoContactosComparticion"
+          (click)="abrirComparticion()">
+          {{ cargandoContactosComparticion ? 'Cargando contactos...' : 'Compartir historia clínica' }}
+        </button>
+        <button *ngIf="puedeAccederClinica" type="button" class="secondary-button"
+          (click)="abrirAccesosCompartidos()">Gestionar accesos</button>
 
         <button
           type="button"
@@ -125,6 +132,36 @@
     <!-- NAVEGACIÓN -->
     <!-- =================================================== -->
 
+    <section class="continuidad-card" *ngIf="puedeAccederClinica && turnoOrigenId && !ocultarContinuidad && (cargandoCoincidencias || coincidenciasClinicas.length || errorContinuidad)">
+      <p *ngIf="cargandoCoincidencias" role="status">Comprobando antecedentes…</p>
+      <ng-container *ngIf="!cargandoCoincidencias && coincidenciasClinicas.length">
+        <div class="continuidad-heading">
+          <span class="continuidad-icon" aria-hidden="true">↶</span>
+          <div><h3>Antecedentes clínicos disponibles</h3>
+            <p>{{ coincidenciasClinicas.length === 1 ? '1 organización con posibles antecedentes' : coincidenciasClinicas.length + ' organizaciones con posibles antecedentes' }}</p></div>
+        </div>
+        <div class="continuidad-single" *ngIf="coincidenciasClinicas.length === 1">{{ coincidenciasClinicas[0].nombre }}</div>
+        <div class="continuidad-options" role="group" aria-label="Organizaciones de origen" *ngIf="coincidenciasClinicas.length > 1">
+          <label *ngFor="let org of coincidenciasClinicas" class="continuidad-option">
+            <input type="checkbox" [ngModel]="organizacionesAnterioresIds.includes(org.organizacionId)"
+              (ngModelChange)="seleccionarOrganizacion(org.organizacionId, $event)"
+              [disabled]="vinculandoContinuidad || (organizacionesAnterioresIds.length >= 50 && !organizacionesAnterioresIds.includes(org.organizacionId))">
+            <span>{{ org.nombre }}</span>
+          </label>
+        </div>
+        <p *ngIf="coincidenciasClinicas.length > 50">Seleccioná hasta 50 organizaciones por vez.</p>
+        <label class="continuidad-check">
+          <input type="checkbox" [(ngModel)]="autorizacionContinuidad" [disabled]="vinculandoContinuidad || !organizacionesAnterioresIds.length">
+          <span>Confirmo que verifiqué el DNI y nombre con el documento del paciente y los registros, y que autorizó consultar mis evoluciones cerradas de las organizaciones seleccionadas, en solo lectura.</span>
+        </label>
+        <div class="continuidad-actions">
+          <button type="button" (click)="ocultarContinuidad = true; autorizacionContinuidad = false" [disabled]="vinculandoContinuidad">Ahora no</button>
+          <button type="button" class="continuidad-primary" (click)="confirmarContinuidadClinica()" [disabled]="!autorizacionContinuidad || !organizacionesAnterioresIds.length || vinculandoContinuidad">{{ vinculandoContinuidad ? 'Vinculando…' : (organizacionesAnterioresIds.length > 1 ? 'Vincular ' + organizacionesAnterioresIds.length + ' organizaciones' : 'Vincular historia') }}</button>
+        </div>
+      </ng-container>
+      <p class="continuidad-error" role="alert" *ngIf="errorContinuidad">{{ errorContinuidad }}</p>
+      <button type="button" *ngIf="errorContinuidad && !coincidenciasClinicas.length" (click)="cargarCoincidenciasClinicas()">Reintentar</button>
+    </section>
     <nav class="patient-tabs">
 
       <button
@@ -1134,6 +1171,25 @@
   "
 >
 
+      <section class="historias-externas" *ngIf="cantidadExternas > 0 || errorExternas">
+        <button class="externas-cabecera" type="button" *ngIf="cantidadExternas > 0"
+          [attr.aria-expanded]="externasAbiertas" (click)="alternarExternas()">
+          <span><strong>Historias clínicas compartidas</strong><small>{{ cantidadExternas }} disponibles · Solo lectura</small></span>
+          <span aria-hidden="true">{{ externasAbiertas ? '−' : '+' }}</span>
+        </button>
+        <div class="externas-contenido" *ngIf="externasAbiertas">
+          <p *ngIf="cargandoExternas" role="status">Verificando historias compartidas...</p>
+          <article class="externa-item" *ngFor="let historia of historiasExternas">
+            <div><strong>{{ historia.remitenteNombre }}</strong><p>{{ historia.organizacionNombre }}</p>
+              <small>{{ historia.cantidadEvoluciones }} evoluciones · {{ historia.cantidadArchivos }} archivos</small></div>
+            <button type="button" class="secondary-button" (click)="externaSeleccionada = historia.id">Ver historia</button>
+          </article>
+        </div>
+        <div class="externas-contenido" *ngIf="errorExternas" role="alert">No pudimos verificar las historias compartidas.
+          <button type="button" class="secondary-button" (click)="externasAbiertas ? cargarExternas() : actualizarContadorExternas()">Reintentar</button>
+        </div>
+      </section>
+
       <div class="section-heading">
 
         <div>
@@ -1412,6 +1468,19 @@
 
           </div>
 
+
+          <div class="clinical-privacy-panel">
+            <label class="clinical-form-field">
+              <span>Notas privadas (opcional)</span>
+              <textarea name="notasPrivadas" rows="2" [(ngModel)]="formularioConsulta.notasPrivadas" [disabled]="guardandoConsulta" placeholder="Observaciones exclusivas del profesional"></textarea>
+            </label>
+            <small>Solo vos podés ver estas notas dentro del sistema.</small>
+            <label class="clinical-share-check">
+              <input type="checkbox" name="compartirContenidoClinico" [(ngModel)]="formularioConsulta.compartirContenidoClinico" [disabled]="guardandoConsulta">
+              Compartir evolución completa con el equipo autorizado
+            </label>
+            <small>Disponible al finalizar, con autorización del paciente y relación asistencial. No incluye notas privadas ni adjuntos privados.</small>
+          </div>
 
           <!-- =============================================== -->
           <!-- DATOS CLÍNICOS OBJETO / VALOR -->
@@ -1781,6 +1850,7 @@
                   }}
                 </h3>
 
+                <p class="continuidad-origen" *ngIf="consulta.esDeOtraOrganizacion">Origen: {{ consulta.organizacionOrigenNombre }} · Solo lectura</p>
                 <p class="clinical-professional">
                   {{ consulta.profesionalNombre }}
 
@@ -1807,7 +1877,7 @@
   <button
     type="button"
     class="clinical-action-button"
-    *ngIf="consulta.turnoId"
+    *ngIf="(consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion) && consulta.turnoId"
     (click)="abrirTurno(consulta.turnoId)"
   >
     Ver turno
@@ -1817,7 +1887,7 @@
   <button
     type="button"
     class="clinical-action-button"
-    *ngIf="consulta.estado !== 2"
+    *ngIf="puedeModificarConsulta(consulta)"
     (click)="editarConsulta(consulta)"
   >
     Editar
@@ -1827,7 +1897,7 @@
   <button
     type="button"
     class="clinical-action-button finish"
-    *ngIf="consulta.estado !== 2"
+    *ngIf="puedeModificarConsulta(consulta)"
     [disabled]="finalizandoConsultaId === consulta.id"
     (click)="finalizarConsulta(consulta)"
   >
@@ -1842,12 +1912,15 @@
   <button
     type="button"
     class="clinical-action-button danger"
-    *ngIf="consulta.estado !== 2"
+    *ngIf="puedeModificarConsulta(consulta)"
     (click)="eliminarConsulta(consulta)"
   >
     Eliminar
   </button>
 
+  <span class="clinical-privacy-tag">{{ consulta.esDeOtraOrganizacion ? 'Otra organización · Solo lectura' : (consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion) ? (consulta.compartirConEquipo ? (consulta.compartirContenidoClinico ? 'Compartida con equipo' : 'Resumen compartido') : 'Privada') : 'Compartida · Solo lectura' }}</span>
+  <button type="button" class="clinical-action-button" *ngIf="(consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion)" [disabled]="cambiandoVisibilidad || cargandoHistoria || mostrarFormularioConsulta" (click)="cambiarVisibilidadConsulta(consulta, !(consulta.compartirConEquipo && consulta.compartirContenidoClinico))">{{ consulta.compartirConEquipo && consulta.compartirContenidoClinico ? 'Dejar de compartir' : 'Compartir evolución' }}</button>
+  <button type="button" class="clinical-action-button" *ngIf="(consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion) && consulta.compartirConEquipo && !consulta.compartirContenidoClinico" [disabled]="cambiandoVisibilidad || cargandoHistoria || mostrarFormularioConsulta" (click)="cambiarVisibilidadConsulta(consulta, false)">Retirar resumen</button>
 </div>
 
             </header>
@@ -1974,6 +2047,12 @@
             </div>
 
 
+            <div class="clinical-privacy-panel" *ngIf="(consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion) && consulta.notasPrivadas">
+              <strong>Notas privadas</strong><p>{{ consulta.notasPrivadas }}</p>
+            </div>
+            <div class="clinical-privacy-panel" *ngIf="consulta.resumenCompartido || consulta.recomendacionesCompartidas">
+              <strong>Resumen compartido</strong><p *ngIf="consulta.resumenCompartido">{{ consulta.resumenCompartido }}</p><p *ngIf="consulta.recomendacionesCompartidas">{{ consulta.recomendacionesCompartidas }}</p>
+            </div>
             <div class="consultation-files">
 
               <div class="consultation-files-header">
@@ -2010,6 +2089,7 @@
                 <button
                   type="button"
                   class="file-upload-button"
+                  *ngIf="(consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion)"
                   [disabled]="
                     subiendoArchivoConsultaId === consulta.id
                   "
@@ -2069,6 +2149,7 @@
                   <button
                     type="button"
                     class="file-delete-button"
+                    *ngIf="(consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion)"
                     [disabled]="
                       eliminandoArchivoId === archivo.id
                     "
@@ -2245,6 +2326,7 @@
 
 
           <div class="consultation-list-meta">
+            <span class="continuidad-origen" *ngIf="consulta.esDeOtraOrganizacion">{{ consulta.organizacionOrigenNombre }} · Solo lectura</span>
 
             <span>
               {{ consulta.archivos.length }}
@@ -2268,7 +2350,7 @@
             <button
               type="button"
               class="mini-action"
-              *ngIf="consulta.turnoId"
+              *ngIf="(consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion) && consulta.turnoId"
               (click)="abrirTurno(consulta.turnoId)"
             >
               Abrir turno
@@ -2400,7 +2482,7 @@
           >
 
             <option
-              *ngFor="let consulta of consultas"
+              *ngFor="let consulta of consultasPropias"
               [value]="consulta.id"
             >
               {{
@@ -2436,7 +2518,7 @@
           class="primary-button"
           [disabled]="
             subiendoArchivosPestana ||
-            !consultaArchivoSeleccionadaId
+            !consultaArchivoSeleccionadaId || !consultaSeleccionadaEsPropia
           "
           (click)="archivosPestanaInput.click()"
         >
@@ -2585,7 +2667,7 @@
               </button>
 
 
-              <div class="patient-file-actions">
+              <div class="patient-file-actions" *ngIf="(item.consulta.esConsultaPropia === true && !item.consulta.esDeOtraOrganizacion)">
 
                 <button
                   type="button"
@@ -2696,6 +2778,47 @@
       </ng-container>
 
     </section>
+
+    <app-historia-clinica-compartida
+      *ngIf="externaSeleccionada as id"
+      [comparticionId]="id"
+      (cerrar)="cerrarExterna()">
+    </app-historia-clinica-compartida>
+
+    <app-compartir-historia-clinica
+      *ngIf="mostrarComparticion && puedeAccederClinica"
+      [pacienteId]="paciente.id"
+      [pacienteNombre]="obtenerNombreCompleto()"
+      [contactos]="contactosComparticion"
+      [evoluciones]="evolucionesComparticion"
+      (cerrar)="cerrarComparticion()"
+      (compartido)="historiaCompartida($event)">
+    </app-compartir-historia-clinica>
+
+    <div class="accesos-clinicos-overlay" *ngIf="mostrarAccesosCompartidos && puedeAccederClinica">
+      <section class="accesos-clinicos-modal" role="dialog" aria-modal="true" aria-labelledby="accesos-titulo">
+        <header><h2 id="accesos-titulo">Historias compartidas</h2>
+          <button type="button" class="secondary-button" [disabled]="revocandoComparticion" (click)="cerrarAccesosCompartidos()">Cerrar</button></header>
+        <p>Permisos externos de este paciente. Revocar impide nuevos accesos, pero no recupera copias anteriores.</p>
+        <p *ngIf="cargandoAccesosCompartidos">Cargando accesos...</p>
+        <div *ngIf="errorAccesosCompartidos" role="alert">No pudimos cargar los accesos.
+          <button type="button" class="secondary-button" (click)="abrirAccesosCompartidos()">Reintentar</button></div>
+        <p *ngIf="!cargandoAccesosCompartidos && !errorAccesosCompartidos && !accesosCompartidos.length">No hay historias enviadas.</p>
+        <article class="acceso-clinico-item" *ngFor="let acceso of accesosCompartidos">
+          <strong>{{ acceso.destinatarioNombre }}</strong>
+          <span>{{ acceso.revocadaAt ? 'Revocado' : acceso.accesoVigente ? 'Vigente' : 'No vigente' }}</span>
+          <small>Enviado: {{ acceso.createdAt | date:'dd/MM/yyyy HH:mm' }}</small>
+          <small>Vencimiento: {{ acceso.venceAt ? (acceso.venceAt | date:'dd/MM/yyyy HH:mm') : 'Sin vencimiento' }}</small>
+          <small>{{ acceso.cantidadEvoluciones }} evoluciones · {{ acceso.cantidadArchivos }} archivos</small>
+          <button *ngIf="acceso.puedeRevocar && accesoARevocar !== acceso.id" type="button" class="secondary-button" [disabled]="revocandoComparticion" (click)="accesoARevocar = acceso.id; motivoRevocacion = ''">Revocar acceso</button>
+          <div *ngIf="accesoARevocar === acceso.id && acceso.puedeRevocar" class="acceso-revocar">
+            <label>Motivo de revocación<textarea [(ngModel)]="motivoRevocacion" maxlength="500" [disabled]="revocandoComparticion"></textarea></label>
+            <button type="button" class="secondary-button" [disabled]="revocandoComparticion" (click)="accesoARevocar = null; motivoRevocacion = ''">Cancelar</button>
+            <button type="button" class="revocar-clinica-btn" [disabled]="revocandoComparticion || !motivoRevocacion.trim()" (click)="revocarAccesoCompartido(acceso)">Confirmar revocación</button>
+          </div>
+        </article>
+      </section>
+    </div>
 
   </ng-container>
 

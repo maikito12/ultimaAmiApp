@@ -2979,7 +2979,9 @@
 
         </div>
 
-    <label class="consent-card">
+    <section class="booking-legal" aria-labelledby="booking-legal-title">
+  <h2 id="booking-legal-title" class="booking-legal-title">Términos, privacidad y autorizaciones</h2>
+  <label class="consent-card">
 
   <input
     type="checkbox"
@@ -3028,6 +3030,24 @@
   </span>
 
 </label>
+  <p class="booking-legal-status" *ngIf="cargandoAutorizaciones" role="status">
+    <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Consultando autorizaciones disponibles…
+  </p>
+  <div class="booking-legal-status" *ngIf="errorAutorizaciones" role="status">
+    No pudimos consultar las autorizaciones opcionales. Podés reservar igualmente.
+    <button type="button" class="booking-legal-retry" (click)="cargarAutorizaciones()" [disabled]="confirmandoTurno">Reintentar</button>
+  </div>
+  <label class="consent-card booking-legal-optional"
+    *ngIf="autorizaciones?.organizacionId && autorizaciones?.versionAutorizacionIntercambioClinicoInterno">
+    <input type="checkbox" [(ngModel)]="autorizaIntercambioClinicoInterno" [disabled]="confirmandoTurno">
+    <span class="consent-check"><i class="fas fa-check" aria-hidden="true"></i></span>
+    <span class="consent-copy">
+      <strong>Intercambio de información clínica (opcional)</strong>
+      <span>Autorizo a los profesionales de salud de {{ autorizaciones?.nombreOrganizacion }} que intervengan en mi atención a compartir información de mi historia clínica entre ellos cuando sea necesario para mi tratamiento.</span>
+      <span>Esta autorización es voluntaria y revocable. Quedará pendiente de verificación de mi identidad y confirmación en el consultorio.</span>
+    </span>
+  </label>
+</section>
 
         <div class="booking-actions confirmation-actions">
 
@@ -3053,7 +3073,7 @@
 
   class="continue-button confirm-button"
 
-  [disabled]="confirmandoTurno || !consentimientoAceptado"
+  [disabled]="confirmandoTurno || cargandoAutorizaciones || !consentimientoAceptado"
 
   (click)="confirmarTurno()"
 

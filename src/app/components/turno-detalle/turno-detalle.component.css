@@ -3640,3 +3640,9 @@
 
 .prestacion-turno-precio span { color: var(--secondary); font-size: 11px; }
 .prestacion-turno-precio strong { color: var(--primary); font-size: 14px; }
+
+/* Cierre automático */
+.status-finalizado-automaticamente { background: #e9eef4; color: #475569; white-space: normal; }
+.cierre-automatico-info { margin-top: 14px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: #475569; display: flex; flex-direction: column; gap: 5px; font-size: 11px; overflow-wrap: anywhere; }
+.cierre-automatico-info strong { font-size: 12px; }
+.cierre-automatico-info p { margin: 0; line-height: 1.5; }

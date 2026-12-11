@@ -1,0 +1,59 @@
+<div class="modal-overlay">
+  <section class="modal-compartir" role="dialog" aria-modal="true" aria-labelledby="titulo-compartir">
+    <header class="modal-header"><div><h2 id="titulo-compartir">Compartir historia clínica</h2><p>{{ pacienteNombre }}</p></div><button type="button" class="btn-cerrar" aria-label="Cerrar" [disabled]="enviando" (click)="solicitarCierre()">×</button></header>
+    <div class="pasos">
+      <div *ngFor="let titulo of ['Destinatarios','Contenido','Permisos','Confirmar']; let i = index" class="paso" [class.activo]="paso === i + 1" [class.completado]="paso > i + 1"><span class="paso-numero">{{ paso > i + 1 ? '✓' : i + 1 }}</span><span>{{ titulo }}</span></div>
+    </div>
+    <main class="modal-body">
+      <ng-container *ngIf="paso === 1">
+        <h3>¿Con quién querés compartir?</h3><p class="descripcion">Seleccioná uno o varios profesionales de tu red de contactos.</p>
+        <input class="campo" type="search" placeholder="Buscar profesional..." aria-label="Buscar profesional" [(ngModel)]="busqueda">
+        <div class="lista">
+          <label class="contacto" *ngFor="let contacto of contactosFiltrados" [class.seleccionado]="destinatarios.has(contacto.id)">
+            <div class="avatar"><img *ngIf="contacto.fotoUrl; else inicial" [src]="contacto.fotoUrl" alt=""><ng-template #inicial>{{ contacto.nombre.charAt(0).toUpperCase() }}</ng-template></div>
+            <div class="informacion"><strong>{{ contacto.nombre }}</strong><small>{{ contacto.especialidad || 'Profesional de salud' }}</small></div>
+            <input type="checkbox" [checked]="destinatarios.has(contacto.id)" (change)="cambiarDestinatario(contacto.id)">
+          </label>
+          <p class="vacio" *ngIf="contactosFiltrados.length === 0">No encontramos profesionales.</p>
+        </div><div class="contador">{{ destinatarios.size }} profesionales seleccionados</div>
+      </ng-container>
+      <ng-container *ngIf="paso === 2">
+        <h3>Seleccioná la información clínica</h3><p class="descripcion">Solo podés compartir las evoluciones propias finalizadas y los archivos que selecciones.</p>
+        <div class="lista">
+          <article class="evolucion" *ngFor="let evolucion of evoluciones" [class.seleccionado]="consultas.has(evolucion.id)">
+            <label class="fila-evolucion"><input type="checkbox" [checked]="consultas.has(evolucion.id)" (change)="cambiarConsulta(evolucion)"><div class="informacion"><strong>{{ evolucion.fecha | date:'dd/MM/yyyy' }}</strong><small>{{ evolucion.motivoConsulta || 'Evolución clínica' }}</small></div></label>
+            <div class="archivos" *ngIf="consultas.has(evolucion.id)"><label class="archivo" *ngFor="let archivo of evolucion.archivos"><input type="checkbox" [checked]="archivos.has(archivo.id)" (change)="cambiarArchivo(evolucion.id, archivo.id)"><span>{{ archivo.nombreArchivo }}</span></label></div>
+          </article><p class="vacio" *ngIf="evoluciones.length === 0">No hay evoluciones disponibles para compartir.</p>
+        </div><div class="contador">{{ consultas.size }} evoluciones · {{ archivos.size }} archivos</div><div class="aviso">Las notas privadas, adendas y futuras evoluciones no se compartirán.</div>
+      </ng-container>
+      <ng-container *ngIf="paso === 3">
+        <h3>Configurá los permisos de acceso</h3><p class="etiqueta">Duración del acceso</p>
+        <div class="duraciones"><button *ngFor="let dias of duraciones" type="button" [class.elegido]="duracion === dias" [attr.aria-pressed]="duracion === dias" (click)="cambiarDuracion(dias)">{{ dias === null ? 'Sin vencimiento' : dias + ' días' }}</button></div>
+        <h3>Autorización del paciente</h3><p *ngIf="cargandoAutorizacion" role="status">Cargando autorización...</p>
+        <button *ngIf="!autorizacion && !cargandoAutorizacion" type="button" class="btn-secundario" (click)="cargarAutorizacion()">Reintentar</button>
+        <ng-container *ngIf="autorizacion">
+          <div class="texto-autorizacion">{{ autorizacion.textoAutorizacion }}</div>
+          <label class="confirmacion" [class.seleccionado]="autorizacionPaciente"><input type="checkbox" [(ngModel)]="autorizacionPaciente"><span>Confirmo que el paciente autorizó en este acto compartir la información seleccionada con estos profesionales durante el plazo indicado.</span></label>
+          <p class="registro-automatico">La fecha y hora de tu declaración se registrarán automáticamente al compartir.</p>
+        </ng-container>
+      </ng-container>
+      <ng-container *ngIf="paso === 4">
+        <h3>Revisá antes de compartir</h3><div class="resumen">
+          <div class="resumen-fila"><span>Paciente</span><strong>{{ pacienteNombre }}</strong></div>
+          <div class="resumen-fila"><span>Profesionales</span><strong>{{ destinatarios.size }}</strong></div>
+          <div class="resumen-fila"><span>Evoluciones</span><strong>{{ consultas.size }}</strong></div>
+          <div class="resumen-fila"><span>Archivos</span><strong>{{ archivos.size }}</strong></div>
+          <div class="resumen-fila"><span>Acceso</span><strong>{{ duracionTexto }}</strong></div>
+          <div class="resumen-fila"><span>Autorización</span><strong>Declaración confirmada</strong></div>
+        </div><h4>Destinatarios</h4><div class="destinatario-final" *ngFor="let contacto of destinatariosSeleccionados">{{ contacto.nombre }}</div>
+        <div class="aviso">Podrás revocar el acceso posteriormente. La revocación no elimina las copias que el destinatario pudiera haber realizado.</div>
+      </ng-container>
+      <div class="error" role="alert" *ngIf="error">{{ error }}</div>
+    </main>
+    <footer class="modal-footer">
+      <button type="button" class="btn-secundario" [disabled]="enviando || intentoRealizado" (click)="paso === 1 ? solicitarCierre() : anterior()">{{ paso === 1 ? 'Cancelar' : 'Anterior' }}</button>
+      <button *ngIf="paso < 4" type="button" class="btn-principal" [disabled]="!puedeContinuar || enviando" (click)="siguiente()">Siguiente</button>
+      <button *ngIf="paso === 4" type="button" class="btn-principal" [disabled]="!puedeEnviar" (click)="enviar()">{{ enviando ? 'Compartiendo...' : 'Compartir historia' }}</button>
+    </footer>
+  </section>
+</div>

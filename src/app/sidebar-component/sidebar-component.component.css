@@ -2256,3 +2256,23 @@
 .sidebar-header app-notificaciones-campanita {
   flex: 0 0 auto;
 }
+
+
+/* Contador global de Red profesional */
+.nav-badge-red {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #17483d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}

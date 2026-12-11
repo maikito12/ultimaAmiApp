@@ -11988,3 +11988,10 @@
     margin-top: 5px;
   }
 }
+
+/* Cierre automático: estado administrativo diferenciado. */
+.status-finalizado-automaticamente { background: #e9edf2; color: #475569; }
+.status-badge.status-finalizado-automaticamente { white-space: normal; overflow-wrap: anywhere; text-align: center; padding-block: 4px; }
+.calendar-event.status-finalizado-automaticamente { border-left-color: #64748b; background: #f1f5f9; }
+.calendar-event.status-finalizado-automaticamente .event-status-dot { color: #64748b; }
+.event-status.status-finalizado-automaticamente { white-space: normal; overflow-wrap: anywhere; color: #475569; }

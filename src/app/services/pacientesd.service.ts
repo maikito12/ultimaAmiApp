@@ -1,16 +1,26 @@
+
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+
+
+import {
+  PacienteListadoUnificadoFiltro,
+  PacientesListadoUnificadoResultado
+} from '../models/paciente-listado-unificado.models';
+
 import { environmentProduccion } from '../../environments/environment';
 
 
-
-
-
-
-
-
-
+// ==========================================
+// MODELOS DE PACIENTES
+// ==========================================
+export interface PacienteReserva {
+  id: string;
+  nombre: string;
+  apellido: string;
+  dni: string;
+}
 export interface Paciente {
   id: string;
 
@@ -63,22 +73,35 @@ export interface PagedResult<T> {
   totalPages?: number;
 }
 
+
+// ==========================================
+// SERVICIO
+// ==========================================
+
 @Injectable({
   providedIn: 'root'
 })
 export class PacientesService {
 
   private readonly URL_BASE =
-    `${environmentProduccion.apiUrl}/pacientes`;
+    `${environmentProduccion.apiUrl.replace(/\/$/, '')}/pacientes`;
 
   constructor(
     private http: HttpClient
   ) {}
 
   // ==========================================
-  // LISTADO
+  // LISTADO ORIGINAL
   // ==========================================
+buscarParaReserva(
+  dni: string
+): Observable<PacienteReserva> {
 
+  return this.http.post<PacienteReserva>(
+    `${this.URL_BASE}/buscar-para-reserva`,
+    { dni }
+  );
+}
   obtenerPacientes(
     page: number = 1,
     pageSize: number = 100,
@@ -98,6 +121,41 @@ export class PacientesService {
 
     return this.http.get<PagedResult<Paciente>>(
       this.URL_BASE,
+      { params }
+    );
+  }
+
+  // ==========================================
+  // LISTADO UNIFICADO
+  // PACIENTES PROPIOS Y COMPARTIDOS
+  // BÚSQUEDA GLOBAL Y PAGINACIÓN
+  // ==========================================
+
+  obtenerPacientesUnificados(
+    filtro: PacienteListadoUnificadoFiltro = {
+      page: 1,
+      pageSize: 20,
+      tipo: 'todos'
+    }
+  ): Observable<PacientesListadoUnificadoResultado> {
+
+    let params = new HttpParams()
+      .set('page', filtro.page.toString())
+      .set('pageSize', filtro.pageSize.toString())
+      .set('tipo', filtro.tipo);
+
+    const busqueda =
+      filtro.search?.trim() ?? '';
+
+    if (busqueda) {
+      params = params.set(
+        'search',
+        busqueda
+      );
+    }
+
+    return this.http.get<PacientesListadoUnificadoResultado>(
+      `${this.URL_BASE}/unificado`,
       { params }
     );
   }

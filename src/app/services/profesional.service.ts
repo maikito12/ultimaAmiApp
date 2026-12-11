@@ -11,6 +11,8 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
+
+
 // ==========================================================
 // MI PERFIL PROFESIONAL
 // ==========================================================
@@ -544,6 +546,10 @@ guardarProfesionalSucursales(
 // ========================================================
 // HORARIOS DEL PROFESIONAL
 // ========================================================
+
+obtenerHorariosParaReserva(profesionalOrganizacionId: string): Observable<HorarioProfesional[]> {
+    return this.http.get<HorarioProfesional[]>(`${this.horarioUrl}/reserva/${profesionalOrganizacionId}`);
+  }
 
 obtenerHorariosProfesional():
   Observable<HorarioProfesional[]> {

@@ -1,8 +1,18 @@
+
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+
+import {
+  HttpClient,
+  HttpContext,
+  HttpContextToken
+} from '@angular/common/http';
+
 import {
   Observable,
-  tap
+  tap,
+  defer,
+  from,
+  firstValueFrom
 } from 'rxjs';
 
 import {
@@ -13,14 +23,8 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
-
-
-
-
-
-
-
-
+export const OMITIR_RENOVACION =
+  new HttpContextToken<boolean>(() => false);
 
 @Injectable({
   providedIn: 'root'
@@ -33,9 +37,31 @@ export class AuthService {
   private readonly invitacionesUrl =
     `${environmentProduccion.apiUrl}/Invitaciones`;
 
+  private readonly marca =
+    'coria_ultima_renovacion';
+
+  private cola: Promise<unknown> =
+    Promise.resolve();
+
   constructor(
     private http: HttpClient
   ) {}
+
+  // =====================================================
+  // OPCIONES HTTP
+  // =====================================================
+
+  private opciones() {
+    return {
+      withCredentials: true,
+      context: new HttpContext()
+        .set(OMITIR_RENOVACION, true)
+    };
+  }
+
+  // =====================================================
+  // LOGIN
+  // =====================================================
 
   login(
     credentials: LoginRequest
@@ -44,69 +70,76 @@ export class AuthService {
     return this.http
       .post<LoginResponse>(
         `${this.apiUrl}/login`,
-        credentials
+        credentials,
+        this.opciones()
       )
       .pipe(
-        tap((respuesta) => {
-          this.guardarSesion(respuesta);
-        })
+        tap(r => this.guardarSesion(r))
       );
   }
 
- register(data: {
-  nombreOrganizacion: string;
-  nombre: string;
-  apellido: string;
-  email: string;
-  password: string;
-  aceptaTerminosYPrivacidad: boolean;
-}): Observable<LoginResponse> {
+  // =====================================================
+  // REGISTRO
+  // =====================================================
 
-  return this.http
-    .post<LoginResponse>(
-      `${this.apiUrl}/register`,
-      data
-    )
-    .pipe(
-      tap((respuesta) => {
-        this.guardarSesion(respuesta);
-      })
+  register(data: {
+    nombreOrganizacion: string;
+    nombre: string;
+    apellido: string;
+    email: string;
+    password: string;
+    aceptaTerminosYPrivacidad: boolean;
+  }): Observable<LoginResponse> {
+
+    return this.http
+      .post<LoginResponse>(
+        `${this.apiUrl}/register`,
+        data,
+        this.opciones()
+      )
+      .pipe(
+        tap(r => this.guardarSesion(r))
+      );
+  }
+
+  registerUsuario(data: {
+    nombre: string;
+    apellido: string;
+    email: string;
+    password: string;
+    aceptaTerminosYPrivacidad: boolean;
+  }): Observable<any> {
+
+    return this.http.post<any>(
+      `${this.apiUrl}/register-user`,
+      data,
+      this.opciones()
     );
-}
+  }
 
- registerUsuario(data: {
-  nombre: string;
-  apellido: string;
-  email: string;
-  password: string;
-  aceptaTerminosYPrivacidad: boolean;
-}): Observable<any> {
+  // =====================================================
+  // INVITACIONES
+  // =====================================================
 
-  return this.http.post<any>(
-    `${this.apiUrl}/register-user`,
-    data
-  );
-}
- registerConInvitacion(data: {
-  codigo: string;
-  nombre: string;
-  apellido: string;
-  email: string;
-  password: string;
-  aceptaTerminosYPrivacidad: boolean;
-}): Observable<LoginResponse> {
+  registerConInvitacion(data: {
+    codigo: string;
+    nombre: string;
+    apellido: string;
+    email: string;
+    password: string;
+    aceptaTerminosYPrivacidad: boolean;
+  }): Observable<LoginResponse> {
 
-  return this.http
-    .post<LoginResponse>(
-      `${this.invitacionesUrl}/registrarse`,
-      data
-    )
-    .pipe(
-      tap((respuesta) => {
-        this.guardarSesion(respuesta);
-      })
-    );
-}
+    return this.http
+      .post<LoginResponse>(
+        `${this.invitacionesUrl}/registrarse`,
+        data,
+        this.opciones()
+      )
+      .pipe(
+        tap(r => this.guardarSesion(r))
+      );
+  }
 
   unirseConInvitacion(
     codigo: string
@@ -115,279 +148,484 @@ export class AuthService {
     return this.http
       .post<LoginResponse>(
         `${this.invitacionesUrl}/unirse`,
-        {
-          codigo
-        }
+        { codigo },
+        { withCredentials: true }
       )
       .pipe(
-        tap((respuesta) => {
-          this.guardarSesion(respuesta);
-        })
+        tap(r => this.guardarSesion(r))
       );
   }
 
+  // =====================================================
+  // SESIÓN ACTUAL
+  // =====================================================
+
   getToken(): string | null {
 
-    const token =
-      localStorage.getItem('token');
-
-    if (token) {
-      return token;
-    }
-
-    const usuario =
-      localStorage.getItem('usuario');
-
-    if (!usuario) {
-      return null;
-    }
-
-    try {
-      return JSON.parse(usuario).token ?? null;
-    } catch {
-      return null;
-    }
+    return localStorage.getItem('token')
+      || this.getUsuario()?.token
+      || null;
   }
 
   getUsuario(): LoginResponse | null {
 
-    const usuario =
-      localStorage.getItem('usuario');
-
-    if (!usuario) {
-      return null;
-    }
-
     try {
-      return JSON.parse(usuario);
+
+      return JSON.parse(
+        localStorage.getItem('usuario') || 'null'
+      );
+
     } catch {
+
       return null;
     }
   }
 
   estaAutenticado(): boolean {
+
     return !!this.getToken();
   }
 
-logout(): void {
+  // =====================================================
+  // LECTURA DEL JWT
+  // =====================================================
 
-  localStorage.removeItem(
-    'usuario'
-  );
+  private leerPayloadToken(
+    token = this.getToken()
+  ): any | null {
 
-  localStorage.removeItem(
-    'token'
-  );
+    try {
 
-  localStorage.removeItem(
-    'organizacionId'
-  );
+      if (!token) return null;
 
-  localStorage.removeItem(
-    'organizacionNombre'
-  );
+      const partes = token.split('.');
 
-  localStorage.removeItem(
-    'rolOrganizacion'
-  );
+      if (partes.length !== 3) {
+        return null;
+      }
 
-  localStorage.removeItem(
-    'esProfesional'
-  );
+      let payload = partes[1]
+        .replace(/-/g, '+')
+        .replace(/_/g, '/');
 
-  localStorage.removeItem(
-    'profesionalOrganizacionId'
-  );
-}
-private guardarSesion(
-  respuesta: LoginResponse
-): void {
+      while (payload.length % 4) {
+        payload += '=';
+      }
 
-  // =========================================
-  // LIMPIAR CONTEXTO DE UNA SESIÓN ANTERIOR
-  // =========================================
+      return JSON.parse(atob(payload));
 
-  localStorage.removeItem(
-    'organizacionId'
-  );
+    } catch {
 
-  localStorage.removeItem(
-    'organizacionNombre'
-  );
+      return null;
+    }
+  }
 
-  localStorage.removeItem(
-    'rolOrganizacion'
-  );
+  getSesionId(
+    token = this.getToken()
+  ): string | null {
 
-  localStorage.removeItem(
-    'esProfesional'
-  );
+    const payload =
+      this.leerPayloadToken(token);
 
-  localStorage.removeItem(
-    'profesionalOrganizacionId'
-  );
+    return payload?.sid
+      ?? payload?.[
+        'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/sid'
+      ]
+      ?? null;
+  }
 
+  getExpiracionToken(): number | null {
 
-  // =========================================
-  // GUARDAR NUEVA SESIÓN
-  // =========================================
+    const payload =
+      this.leerPayloadToken();
 
-  localStorage.setItem(
-    'usuario',
-    JSON.stringify(respuesta)
-  );
-
-  localStorage.setItem(
-    'token',
-    respuesta.token
-  );
-}
+    return typeof payload?.exp === 'number'
+      ? payload.exp * 1000
+      : null;
+  }
 
   // =====================================================
-// SUPER ADMIN
-// =====================================================
+  // VENCIMIENTO DEL TOKEN
+  // =====================================================
 
-esSuperAdmin(): boolean {
+  tokenProximoAVencer(): boolean {
 
-  const token =
-    this.getToken();
+    const payload =
+      this.leerPayloadToken();
 
-  if (!token) {
-    return false;
+    const expiracion =
+      this.getExpiracionToken();
+
+    if (!expiracion) {
+      return true;
+    }
+
+    const emitido =
+      payload?.iat ?? payload?.nbf;
+
+    let margen =
+      5 * 60 * 1000;
+
+    // Adaptar el margen a tokens cortos de prueba.
+    if (
+      typeof emitido === 'number' &&
+      Number.isFinite(emitido)
+    ) {
+
+      const duracion =
+        expiracion - emitido * 1000;
+
+      if (duracion > 0) {
+
+        margen = Math.min(
+          margen,
+          duracion * 0.20
+        );
+      }
+    }
+
+    return (
+      expiracion - Date.now() <= margen
+    );
   }
 
-  try {
+  necesitaRenovar(): boolean {
 
-    const partes =
-      token.split('.');
-
-    if (partes.length !== 3) {
+    if (!this.getSesionId()) {
       return false;
     }
 
-    let payloadBase64 =
-      partes[1]
-        .replace(/-/g, '+')
-        .replace(/_/g, '/');
-
-
-    while (
-      payloadBase64.length % 4
-    ) {
-      payloadBase64 += '=';
-    }
-
-
-    const payload =
-      JSON.parse(
-        atob(payloadBase64)
-      );
-
+    const ultima = Number(
+      localStorage.getItem(this.marca) || 0
+    );
 
     return (
-      String(
-        payload?.['es_super_admin']
-      )
-        .toLowerCase()
-      ===
-      'true'
+      this.tokenProximoAVencer() ||
+      !Number.isFinite(ultima) ||
+      Date.now() - ultima >= 60 * 60 * 1000
     );
-
-  }
-  catch (error) {
-
-    console.error(
-      'No se pudo leer el JWT:',
-      error
-    );
-
-    return false;
-  }
-}
-
-// =====================================================
-// PERFIL PROFESIONAL
-// =====================================================
-
-esProfesional(): boolean {
-
-  const token =
-    this.getToken();
-
-  if (!token) {
-    return false;
   }
 
-  try {
+  // =====================================================
+  // VALIDACIÓN DEL CONTEXTO
+  // =====================================================
 
-    const partes =
-      token.split('.');
+  mismoContexto(
+    a: string,
+    b: string
+  ): boolean {
 
-    if (partes.length !== 3) {
-      return false;
-    }
+    const x =
+      this.leerPayloadToken(a);
 
-    let payloadBase64 =
-      partes[1]
-        .replace(/-/g, '+')
-        .replace(/_/g, '/');
-
-
-    while (
-      payloadBase64.length % 4
-    ) {
-      payloadBase64 += '=';
-    }
-
-
-    const payload =
-      JSON.parse(
-        atob(payloadBase64)
-      );
-
+    const y =
+      this.leerPayloadToken(b);
 
     return (
-      String(
-        payload?.['es_profesional']
-      )
-        .toLowerCase()
-      ===
-      'true'
+      !!x &&
+      !!y &&
+      !!x.usuarioId &&
+      x.usuarioId === y.usuarioId &&
+      this.getSesionId(a) === this.getSesionId(b) &&
+      (x.organizacionId ?? null) ===
+        (y.organizacionId ?? null)
     );
-
   }
-  catch (error) {
 
-    console.error(
-      'No se pudo leer el JWT:',
-      error
-    );
+  // =====================================================
+  // COORDINACIÓN DE RENOVACIONES
+  // =====================================================
 
-    return false;
-  }
-}
+  private exclusivo<T>(
+    accion: () => Promise<T>
+  ): Promise<T> {
 
+    if (navigator.locks) {
 
-
-
-forgotPassword(email: string): Observable<any> {
-  return this.http.post(
-    `${this.apiUrl}/forgot-password`,
-    { email }
-  );
-}
-
-resetPassword(
-  token: string,
-  newPassword: string
-): Observable<any> {
-  return this.http.post(
-    `${this.apiUrl}/reset-password`,
-    {
-      token,
-      newPassword
+      return navigator.locks.request(
+        'coria-auth-session',
+        accion
+      );
     }
-  );
-}
 
+    const tarea =
+      this.cola.then(accion, accion);
+
+    this.cola =
+      tarea.catch(() => undefined);
+
+    return tarea;
+  }
+
+  // =====================================================
+  // RENOVAR TOKEN
+  // =====================================================
+
+  renovarToken(
+    original: string,
+    forzar = false
+  ): Observable<string> {
+
+    return defer(() =>
+      from(
+        this.exclusivo(async () => {
+
+          const actual =
+            this.getToken();
+
+          if (
+            !actual ||
+            !this.mismoContexto(original, actual)
+          ) {
+
+            throw new Error(
+              'El contexto de sesión cambió.'
+            );
+          }
+
+          // Otra petición o pestaña ya renovó.
+          if (
+            actual !== original &&
+            !this.necesitaRenovar()
+          ) {
+
+            return actual;
+          }
+
+          if (
+            !forzar &&
+            !this.necesitaRenovar()
+          ) {
+
+            return actual;
+          }
+
+          const sesionId =
+            this.getSesionId(actual);
+
+          if (!sesionId) {
+
+            throw new Error(
+              'La sesión no admite renovación.'
+            );
+          }
+
+          const organizacionId =
+            this.leerPayloadToken(actual)
+              ?.organizacionId ?? null;
+
+          const respuesta =
+            await firstValueFrom(
+              this.http.post<{ token: string }>(
+                `${this.apiUrl}/refresh`,
+                {
+                  sesionId,
+                  organizacionId
+                },
+                this.opciones()
+              )
+            );
+
+          if (
+            this.getToken() !== actual ||
+            !respuesta.token ||
+            !this.mismoContexto(
+              actual,
+              respuesta.token
+            )
+          ) {
+
+            throw new Error(
+              'La sesión cambió durante la renovación.'
+            );
+          }
+
+          const anterior =
+            this.leerPayloadToken(actual);
+
+          const nuevo =
+            this.leerPayloadToken(respuesta.token);
+
+          const rol = (payload: any) =>
+            payload?.role ??
+            payload?.[
+              'http://schemas.microsoft.com/ws/2008/06/identity/claims/role'
+            ];
+
+          if (
+            JSON.stringify(rol(anterior)) !==
+              JSON.stringify(rol(nuevo)) ||
+
+            anterior.es_profesional !==
+              nuevo.es_profesional ||
+
+            anterior.es_super_admin !==
+              nuevo.es_super_admin
+          ) {
+
+            throw new Error(
+              'Tus permisos cambiaron. Volvé a iniciar sesión.'
+            );
+          }
+
+          const usuario =
+            this.getUsuario();
+
+          if (usuario) {
+
+            localStorage.setItem(
+              'usuario',
+              JSON.stringify({
+                ...usuario,
+                token: respuesta.token
+              })
+            );
+          }
+
+          localStorage.setItem(
+            'token',
+            respuesta.token
+          );
+
+          localStorage.setItem(
+            this.marca,
+            String(Date.now())
+          );
+
+          return respuesta.token;
+
+        })
+      )
+    );
+  }
+
+  // =====================================================
+  // CERRAR SESIÓN
+  // =====================================================
+
+  logout(): void {
+
+    const sesionId =
+      this.getSesionId();
+
+    this.limpiarSesion();
+
+    if (!sesionId) {
+      return;
+    }
+
+    void this.exclusivo(async () => {
+
+      await firstValueFrom(
+        this.http.post<void>(
+          `${this.apiUrl}/logout`,
+          { sesionId },
+          this.opciones()
+        )
+      );
+
+    }).catch(() => {
+
+      console.warn(
+        'No se pudo confirmar la revocación de la sesión en el servidor.'
+      );
+    });
+  }
+
+  // =====================================================
+  // LIMPIAR SESIÓN
+  // =====================================================
+
+  private limpiarSesion(): void {
+
+    const claves = [
+      'usuario',
+      'token',
+      'organizacionId',
+      'organizacionNombre',
+      'rolOrganizacion',
+      'esProfesional',
+      'profesionalOrganizacionId',
+      this.marca
+    ];
+
+    for (const clave of claves) {
+
+      localStorage.removeItem(clave);
+    }
+  }
+
+  // =====================================================
+  // GUARDAR SESIÓN
+  // =====================================================
+
+  private guardarSesion(
+    respuesta: LoginResponse
+  ): void {
+
+    this.limpiarSesion();
+
+    localStorage.setItem(
+      'usuario',
+      JSON.stringify(respuesta)
+    );
+
+    localStorage.setItem(
+      'token',
+      respuesta.token
+    );
+
+    localStorage.setItem(
+      this.marca,
+      String(Date.now())
+    );
+  }
+
+  // =====================================================
+  // PERMISOS
+  // =====================================================
+
+  esSuperAdmin(): boolean {
+
+    return String(
+      this.leerPayloadToken()?.es_super_admin
+    ).toLowerCase() === 'true';
+  }
+
+  esProfesional(): boolean {
+
+    return String(
+      this.leerPayloadToken()?.es_profesional
+    ).toLowerCase() === 'true';
+  }
+
+  // =====================================================
+  // RECUPERACIÓN DE CONTRASEÑA
+  // =====================================================
+
+  forgotPassword(
+    email: string
+  ): Observable<any> {
+
+    return this.http.post(
+      `${this.apiUrl}/forgot-password`,
+      { email },
+      this.opciones()
+    );
+  }
+
+  resetPassword(
+    token: string,
+    newPassword: string
+  ): Observable<any> {
+
+    return this.http.post(
+      `${this.apiUrl}/reset-password`,
+      {
+        token,
+        newPassword
+      },
+      this.opciones()
+    );
+  }
 }

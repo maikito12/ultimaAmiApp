@@ -1867,3 +1867,30 @@
   }
 
 }
+
+/* Listado unificado */
+.filters-card { flex-wrap: wrap; }
+.patient-tabs, .pagination-buttons { display:flex; gap:6px; flex-wrap:wrap; }
+.patient-tabs { margin-left:auto; }
+.patient-tabs button, .pagination-buttons button { font:inherit; font-size:13px; border:1px solid var(--border); background:white; color:var(--primary); border-radius:8px; padding:8px 12px; cursor:pointer; }
+.patient-tabs button.active, .pagination-buttons button.active { background:var(--primary); color:white; border-color:var(--primary); }
+.pagination-buttons button:disabled { opacity:.4; cursor:not-allowed; }
+.patient-pagination { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:20px; font-size:13px; color:var(--text-secondary); }
+.shared-label { display:block; margin-bottom:9px; font-size:12px; color:var(--primary); background:var(--primary-soft); border-radius:6px; padding:6px 9px; }
+.external-copy { padding:16px; flex:1; font-size:13px; color:var(--text-secondary); }
+.history-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--border); }
+.history-row p { margin:5px 0 0; font-size:12px; color:var(--text-secondary); }
+@media(max-width:700px) { .patient-tabs { margin-left:0; } .patient-pagination { justify-content:center; } }
+
+/* Historias enviadas */
+.sent-label { background:#eef2f7; color:#40546b; }
+.manage-access { margin-top:8px; background:var(--primary); color:white; border-color:var(--primary); }
+.manage-access:hover { background:var(--primary-hover); color:white; }
+.sent-history { border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:12px; overflow-wrap:anywhere; }
+.sent-history > p { font-size:13px; color:var(--text-secondary); margin:8px 0; }
+.sent-history .history-row { padding-top:0; }
+.access-status { font-size:12px; background:#f0f2f3; color:#52645e; padding:5px 9px; border-radius:6px; }
+.active-access { background:var(--primary-soft); color:var(--primary); }
+.revoke-form { margin-top:12px; padding:12px; border:1px solid var(--border); border-radius:8px; font-size:13px; }
+.revoke-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.sent-history button:disabled, .modal-footer button:disabled { opacity:.5; cursor:not-allowed; }

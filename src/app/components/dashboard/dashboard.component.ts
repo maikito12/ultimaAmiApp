@@ -20,12 +20,20 @@ import {
 } from '../../services/auth-service.service';
 
 import {
-  SuscripcionService,
+  ContextoService
+} from '../../services/contexto.service';
 
+import {
+  SuscripcionService
 } from '../../services/suscripcion.service';
-import { Suscripcion } from '../../interfaces/suscripcion';
-import { NotificacionesCampanitaComponent } from '../notificaciones-campanita/notificaciones-campanita.component';
 
+import {
+  Suscripcion
+} from '../../interfaces/suscripcion';
+
+import {
+  NotificacionesCampanitaComponent
+} from '../notificaciones-campanita/notificaciones-campanita.component';
 
 @Component({
   selector: 'app-dashboard',
@@ -34,8 +42,7 @@ import { NotificacionesCampanitaComponent } from '../notificaciones-campanita/no
     CommonModule,
     RouterModule,
     SidebarComponent,
-   NotificacionesCampanitaComponent
-
+    NotificacionesCampanitaComponent
   ],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css'
@@ -52,7 +59,8 @@ export class DashboardComponent implements OnInit {
 
   constructor(
     private authService: AuthService,
-    private suscripcionService: SuscripcionService
+    private suscripcionService: SuscripcionService,
+    private contextoService: ContextoService
   ) {}
 
   ngOnInit(): void {
@@ -65,30 +73,52 @@ export class DashboardComponent implements OnInit {
 
   private obtenerSuscripcion(): void {
 
+    // Limpiar información anterior.
+    this.suscripcion = null;
+
+    // Solo los administradores pueden
+    // consultar la suscripción.
+    if (!this.contextoService.esAdmin()) {
+
+      this.cargandoSuscripcion = false;
+
+      return;
+    }
+
+    this.cargandoSuscripcion = true;
+
+    const organizacionId =
+      this.contextoService.getOrganizacionId();
+
     this.suscripcionService
       .obtenerActual()
       .subscribe({
 
         next: (suscripcion) => {
 
+          // Evitar guardar información de
+          // una organización anterior.
+          if (
+            organizacionId !==
+              this.contextoService.getOrganizacionId() ||
+            !this.contextoService.esAdmin()
+          ) {
+            this.cargandoSuscripcion = false;
+            return;
+          }
+
           this.suscripcion = suscripcion;
 
           this.cargandoSuscripcion = false;
-
-          console.log(
-            'Suscripción actual:',
-            suscripcion
-          );
         },
 
         error: (error) => {
 
           this.cargandoSuscripcion = false;
 
-          // 404 significa que todavía
-          // no existe una suscripción.
+          this.suscripcion = null;
+
           if (error.status === 404) {
-            this.suscripcion = null;
             return;
           }
 
@@ -103,15 +133,22 @@ export class DashboardComponent implements OnInit {
 
   tieneSuscripcionPendiente(): boolean {
 
-    return this.suscripcion?.estado === 'Pendiente';
+    return (
+      this.contextoService.esAdmin() &&
+      this.suscripcion?.estado === 'Pendiente'
+    );
   }
 
   tieneSuscripcionActiva(): boolean {
 
-    return this.suscripcion?.estado === 'Activa';
+    return (
+      this.contextoService.esAdmin() &&
+      this.suscripcion?.estado === 'Activa'
+    );
   }
 
   toggleMenu(): void {
+
     this.menuOpen = !this.menuOpen;
   }
 }

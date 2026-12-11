@@ -4546,8 +4546,7 @@ puedeNoAsistio(
   return [
 
     'confirmado',
-
-    'ensala'
+    'pendiente'
 
   ].includes(
 
@@ -4597,7 +4596,9 @@ puedeNoAsistio(
       'atendido'
     ].includes(
       estado
-    );
+    ) || (estado === 'finalizadoautomaticamente' &&
+      !!(turno?.fechaCierreAutomatico ?? turno?.fecha_cierre_automatico) &&
+      this.normalizarEstado(turno?.estadoPrevioCierreAutomatico ?? turno?.estado_previo_cierre_automatico) === 'enatencion');
   }
 
 
@@ -5086,6 +5087,7 @@ puedeNoAsistio(
     estado: any
 
   ): string {
+    if (estado === '8') return 'finalizadoautomaticamente';
 
 
 
@@ -5157,7 +5159,8 @@ puedeNoAsistio(
 
 
 
-  7: 'noasistio'
+  7: 'noasistio',
+  8: 'finalizadoautomaticamente'
 
 };
 
@@ -5313,9 +5316,8 @@ puedeNoAsistio(
 
 
 
-      no_asistio:
-
-        'No asistió'
+      no_asistio: 'No asistió',
+      finalizadoautomaticamente: 'Finalizado automáticamente'
 
     };
 
@@ -5360,6 +5362,7 @@ puedeNoAsistio(
         estado
 
       );
+    if (valor === 'finalizadoautomaticamente') return 'status-finalizado-automaticamente';
 
 
 

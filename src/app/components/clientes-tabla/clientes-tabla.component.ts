@@ -2,7 +2,7 @@ import {
 
   Component,
 
-  OnInit
+  OnInit, OnDestroy
 
 } from '@angular/core';
 
@@ -30,6 +30,12 @@ import {
   DialogoService
 } from '../../services/dialogo.service';
 
+import { Subject, of, timer, switchMap, catchError, takeUntil, map, Subscription } from 'rxjs';
+import { PacienteListadoUnificado, TipoListadoPaciente } from '../../models/paciente-listado-unificado.models';
+import { HistoriaClinicaCompartida } from '../../models/historia-clinica-comparticion.models';
+import { HistoriaClinicaComparticionService } from '../../services/historia-clinica-comparticion.service';
+import { HistoriaClinicaCompartidaComponent } from '../historia-clinica-compartida/historia-clinica-compartida.component';
+
 @Component({
 
   selector: 'app-pacientes-lista',
@@ -40,7 +46,7 @@ import {
 
     CommonModule,
 
-    FormsModule
+    FormsModule, HistoriaClinicaCompartidaComponent
 
   ],
 
@@ -52,7 +58,7 @@ import {
 
 export class PacientesListaComponent
 
-  implements OnInit {
+  implements OnInit, OnDestroy {
 
   // ==========================================
 
@@ -60,9 +66,34 @@ export class PacientesListaComponent
 
   // ==========================================
 
-  pacientes: Paciente[] = [];
+  pagina = 1;
+  pageSize = 20;
+  totalItems = 0;
+  totalPages = 0;
+  totalPropios = 0;
+  totalCompartidos = 0;
+  totalRecibidos = 0;
+  totalEnviados = 0;
+  pacienteEnviado: PacienteListadoUnificado | null = null;
+  envios: HistoriaClinicaCompartida[] = [];
+  cargandoEnvios = false;
+  errorEnvios = false;
+  revocando = false;
+  envioSeleccionado: HistoriaClinicaCompartida | null = null;
+  motivoRevocacion = '';
+  private enviosSub?: Subscription;
+  tipo: TipoListadoPaciente = 'todos';
+  errorListado = false;
+  private readonly destruir$ = new Subject<void>();
+  private readonly consultas$ = new Subject<number>();
+  private historiasSub?: Subscription;
+  pacienteExterno: PacienteListadoUnificado | null = null;
+  historias: HistoriaClinicaCompartida[] = [];
+  cargandoHistorias = false;
+  errorHistorias = false;
+  comparticionId: string | null = null;
 
-  pacientesFiltrados: Paciente[] = [];
+  pacientesFiltrados: PacienteListadoUnificado[] = [];
 
   cargando = false;
 
@@ -107,195 +138,150 @@ constructor(
       AlertaService,
 
     private readonly dialogoService:
-      DialogoService
+      DialogoService,
+    private readonly historiaService: HistoriaClinicaComparticionService
   ) {}
 
   ngOnInit(): void {
-
+    this.consultas$.pipe(
+      switchMap(espera => {
+        const filtro = { page: this.pagina, pageSize: this.pageSize, search: this.filtroTexto.trim(), tipo: this.tipo };
+        return timer(espera).pipe(switchMap(() => this.pacientesService.obtenerPacientesUnificados(filtro)),
+          map(resultado => ({ resultado, error: false })),
+          catchError(() => of({ resultado: null, error: true })));
+      }), takeUntil(this.destruir$)
+    ).subscribe(({resultado, error}) => {
+      this.cargando = false;
+      this.errorListado = error || !resultado;
+      if (!resultado) return;
+      this.pacientesFiltrados = resultado.items;
+      this.pagina = resultado.page;
+      this.pageSize = resultado.pageSize;
+      this.totalItems = resultado.totalItems;
+      this.totalPages = resultado.totalPages;
+      this.totalPropios = resultado.totalPropios;
+      this.totalCompartidos = resultado.totalCompartidos;
+      this.totalRecibidos = resultado.totalRecibidos;
+      this.totalEnviados = resultado.totalEnviados;
+    });
     this.cargarPacientes();
-
   }
 
-  // ==========================================
-
-  // CARGAR
-
-  // ==========================================
-
-  cargarPacientes(): void {
-
-    this.cargando = true;
-
-    this.pacientesService
-      .obtenerPacientes(
-        1,
-        100
-      )
-      .subscribe({
-
-        next: (response: any) => {
-
-          const items =
-            response?.items
-            ??
-            response?.Items
-            ??
-            [];
-
-          this.pacientes =
-            Array.isArray(items)
-              ? items
-              : [];
-
-          this.aplicarFiltros();
-
-          this.cargando = false;
-        },
-
-        error: (error: any) => {
-
-          console.error(
-            'Error obteniendo pacientes:',
-            error
-          );
-
-          this.pacientes = [];
-          this.pacientesFiltrados = [];
-
-          this.cargando = false;
-
-          this.alertaService.error(
-            'No se pudieron cargar los pacientes',
-            this.obtenerMensajeError(
-              error
-            )
-          );
-        }
-
-      });
+  ngOnDestroy(): void {
+    this.destruir$.next(); this.destruir$.complete(); this.consultas$.complete();
+    this.cerrarHistorias(false);
+    this.enviosSub?.unsubscribe();
   }
 
-  // ==========================================
-
-  // FILTROS
-
-  // ==========================================
-
+  cargarPacientes(espera = 0): void {
+    this.cargando = true; this.errorListado = false;
+    this.pacientesFiltrados = [];
+    this.consultas$.next(espera);
+  }
   aplicarFiltros(): void {
-
-    const busqueda =
-
-      this.filtroTexto
-
-        .trim()
-
-        .toLowerCase();
-
-    this.pacientesFiltrados =
-
-      this.pacientes.filter(
-
-        (paciente: Paciente) => {
-
-          if (!busqueda) {
-
-            return true;
-
-          }
-
-          const nombreCompleto =
-
-            `${paciente.nombre} ${paciente.apellido}`
-
-              .toLowerCase();
-
-          const dni =
-
-            paciente.dni
-
-              ?.toLowerCase() ??
-
-            '';
-
-          const email =
-
-            paciente.email
-
-              ?.toLowerCase() ??
-
-            '';
-
-          const telefono =
-
-            paciente.telefono
-
-              ?.toLowerCase() ??
-
-            '';
-
-          return (
-
-            nombreCompleto.includes(
-
-              busqueda
-
-            ) ||
-
-            dni.includes(
-
-              busqueda
-
-            ) ||
-
-            email.includes(
-
-              busqueda
-
-            ) ||
-
-            telefono.includes(
-
-              busqueda
-
-            )
-
-          );
-
-        }
-
-      );
-
+    this.tipo = 'todos'; this.pagina = 1; this.cargarPacientes(350);
   }
-
   limpiarFiltros(): void {
-
-    this.filtroTexto = '';
-
-    this.aplicarFiltros();
-
+    this.filtroTexto = ''; this.tipo = 'todos'; this.pagina = 1; this.cargarPacientes();
+  }
+  cambiarTipo(tipo: TipoListadoPaciente): void {
+    this.filtroTexto = ''; this.tipo = tipo; this.pagina = 1; this.cargarPacientes();
+  }
+  cambiarPagina(pagina: number): void {
+    if (this.cargando || pagina < 1 || pagina > this.totalPages || pagina === this.pagina) return;
+    this.pagina = pagina; this.cargarPacientes();
+  }
+  get paginas(): number[] {
+    const inicio = Math.max(1, Math.min(this.pagina - 2, this.totalPages - 4));
+    return Array.from({length: Math.max(0, Math.min(5, this.totalPages - inicio + 1))}, (_, i) => inicio + i);
+  }
+  get desde(): number { return this.totalItems ? (this.pagina - 1) * this.pageSize + 1 : 0; }
+  get hasta(): number { return Math.min(this.pagina * this.pageSize, this.totalItems); }
+  abrirFicha(paciente: PacienteListadoUnificado): void {
+    if (paciente.pacienteLocalId) {
+      this.router.navigate(['/dashboard/clientes', paciente.pacienteLocalId]);
+      return;
+    }
+    this.cerrarHistorias(false);
+    this.pacienteExterno = paciente;
+    this.cargandoHistorias = true;
+    this.historiasSub = this.historiaService.obtenerRecibidas().pipe(takeUntil(this.destruir$)).subscribe({
+      next: historias => {
+        this.historias = historias.filter(h => h.accesoVigente && h.pacienteId === paciente.id);
+        this.cargandoHistorias = false;
+      }, error: () => { this.errorHistorias = true; this.cargandoHistorias = false; }
+    });
+  }
+  gestionarAccesos(paciente: PacienteListadoUnificado): void {
+    if (!paciente.pacienteLocalId || this.revocando) return;
+    this.pacienteEnviado = paciente;
+    this.cargarEnvios();
   }
 
-  // ==========================================
+  cargarEnvios(): void {
+    const id = this.pacienteEnviado?.pacienteLocalId;
+    if (!id || this.revocando) return;
+    this.enviosSub?.unsubscribe();
+    this.envios = [];
+    this.errorEnvios = false;
+    this.cargandoEnvios = true;
+    this.enviosSub = this.historiaService.obtenerEnviadas(id).pipe(takeUntil(this.destruir$)).subscribe({
+      next: envios => { this.envios = envios; this.cargandoEnvios = false; },
+      error: () => { this.errorEnvios = true; this.cargandoEnvios = false; }
+    });
+  }
 
-  // DETALLE
+  estadoEnvio(h: HistoriaClinicaCompartida): string {
+    if (h.revocadaAt) return 'Revocado';
+    if (h.venceAt && new Date(h.venceAt).getTime() <= Date.now()) return 'Vencido';
+    return h.accesoVigente ? 'Vigente' : 'No disponible';
+  }
 
-  // ==========================================
+  cerrarEnvios(): void {
+    if (this.revocando) return;
+    this.enviosSub?.unsubscribe();
+    this.pacienteEnviado = null;
+    this.envios = [];
+    this.envioSeleccionado = null;
+    this.motivoRevocacion = '';
+  }
 
-abrirFicha(
+  prepararRevocacion(h: HistoriaClinicaCompartida): void {
+    if (this.revocando || !h.puedeRevocar || h.revocadaAt) return;
+    this.envioSeleccionado = h;
+    this.motivoRevocacion = '';
+  }
 
-  paciente: Paciente
+  confirmarRevocacion(): void {
+    const h = this.envioSeleccionado;
+    const motivo = this.motivoRevocacion.trim();
+    if (!h || !h.puedeRevocar || this.revocando || !motivo || motivo.length > 500) return;
+    this.revocando = true;
+    this.historiaService.revocar(h.id, { motivo }).pipe(takeUntil(this.destruir$)).subscribe({
+      next: () => {
+        this.revocando = false;
+        this.envioSeleccionado = null;
+        this.motivoRevocacion = '';
+        this.alertaService.success('Acceso revocado');
+        this.cargarEnvios();
+        this.cargarPacientes();
+      },
+      error: () => {
+        this.revocando = false;
+        this.alertaService.error('No pudimos confirmar la revocación', 'Actualizá los accesos antes de volver a intentar.');
+        this.envioSeleccionado = null;
+        this.motivoRevocacion = '';
+        this.cargarEnvios();
+      }
+    });
+  }
 
-): void {
-
-  this.router.navigate([
-
-    '/dashboard/clientes',
-
-    paciente.id
-
-  ]);
-
-}
+  cerrarHistorias(recargar = true): void {
+    this.historiasSub?.unsubscribe(); this.pacienteExterno = null;
+    this.historias = []; this.comparticionId = null; this.errorHistorias = false; this.cargandoHistorias = false;
+    if (recargar) this.cargarPacientes();
+  }
+  cerrarVisualizador(): void { this.cerrarHistorias(); }
 
   cerrarFicha(): void {
 
@@ -402,6 +388,7 @@ abrirFicha(
   }
 
   cerrarFormulario(): void {
+    if (this.guardando) return;
 
     this.mostrarFormulario = false;
 
@@ -420,6 +407,7 @@ abrirFicha(
   // ==========================================
 
   guardarPaciente(): void {
+    if (this.guardando) return;
 
     if (
       !this.formulario.nombre
@@ -579,11 +567,7 @@ abrirFicha(
 
           this.cerrarFormulario();
 
-          this.pacientes.push(
-            nuevoPaciente
-          );
-
-          this.aplicarFiltros();
+          this.limpiarFiltros();
 
           this.alertaService.success(
             'Paciente creado'
@@ -639,13 +623,7 @@ abrirFicha(
 
         next: () => {
 
-          this.pacientes =
-            this.pacientes.filter(
-              (p: Paciente) =>
-                p.id !== paciente.id
-            );
-
-          this.aplicarFiltros();
+          this.cargarPacientes();
 
           this.cerrarFicha();
 
@@ -673,7 +651,7 @@ abrirFicha(
 
   obtenerNombreCompleto(
 
-    paciente: Paciente
+    paciente: Pick<Paciente, 'nombre' | 'apellido'>
 
   ): string {
 
@@ -685,7 +663,7 @@ abrirFicha(
 
   obtenerIniciales(
 
-    paciente: Paciente
+    paciente: Pick<Paciente, 'nombre' | 'apellido'>
 
   ): string {
 
@@ -883,49 +861,7 @@ abrirFicha(
 
   }
 
-  private actualizarEnListado(
-
-    paciente:
-
-      Paciente
-
-  ): void {
-
-    const index =
-
-      this.pacientes
-
-        .findIndex(
-
-          p =>
-
-            p.id === paciente.id
-
-        );
-
-    if (
-
-      index !== -1
-
-    ) {
-
-      this.pacientes[index] =
-
-        paciente;
-
-    } else {
-
-      this.pacientes.push(
-
-        paciente
-
-      );
-
-    }
-
-    this.aplicarFiltros();
-
-  }
+  private actualizarEnListado(_paciente: Paciente): void { this.cargarPacientes(); }
 
   private normalizarOpcional(
 

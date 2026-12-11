@@ -1,10 +1,12 @@
 import { firstValueFrom } from 'rxjs';
+import { RedProfesionalNotificacionesService } from '../services/red-profesional-notificaciones.service';
 import { ConsultoriosService } from '../services/consultorios.service';
 
 import {
   Component,
   Input,
-  OnInit
+  OnInit,
+  OnDestroy
 } from '@angular/core';
 
 import {
@@ -56,7 +58,7 @@ import { NotificacionesCampanitaComponent } from '../components/notificaciones-c
 
 })
 export class SidebarComponent
-  implements OnInit {
+  implements OnInit, OnDestroy {
 
 
   // =====================================================
@@ -159,7 +161,9 @@ export class SidebarComponent
       DialogoService,
 
     private readonly consultoriosService:
-      ConsultoriosService
+      ConsultoriosService,
+
+    private readonly redProfesionalNotificaciones: RedProfesionalNotificacionesService
 
   ) {}
 
@@ -167,6 +171,14 @@ export class SidebarComponent
   // =====================================================
   // INIT
   // =====================================================
+
+  get totalRedProfesional$() {
+    return this.redProfesionalNotificaciones.total$;
+  }
+
+  ngOnDestroy(): void {
+    this.redProfesionalNotificaciones.detener();
+  }
 
   ngOnInit():
     void {
@@ -272,6 +284,14 @@ export class SidebarComponent
    * esProfesional = true
    *
    */
+
+  get tieneAccesoRedProfesional(): boolean {
+    return !!this.usuarioActual && (
+      this.organizacionesContexto.some(o =>
+        Number(o.rol) === 2 || (Number(o.rol) === 1 && o.esProfesional)
+      ) || (!this.esSecretaria && this.tieneCapacidadProfesional)
+    );
+  }
 
   get tieneCapacidadProfesional():
     boolean {
@@ -506,6 +526,12 @@ this.contextoService.sincronizarOrganizacionActual(
             this.cargandoOrganizaciones =
               false;
 
+            if (this.tieneAccesoRedProfesional) {
+              this.redProfesionalNotificaciones.iniciar();
+            } else {
+              this.redProfesionalNotificaciones.detener();
+            }
+
           },
 
 
@@ -631,7 +657,9 @@ this.contextoService.sincronizarOrganizacionActual(
              */
 
             window.location.href =
-              '/dashboard/inicio';
+              this.router.url.split(/[?#]/)[0] === '/dashboard/red-profesional'
+                ? '/dashboard/red-profesional'
+                : '/dashboard/inicio';
 
           },
 
@@ -711,6 +739,7 @@ this.contextoService.sincronizarOrganizacionActual(
       );
     } finally {
       // Logout siempre después del intento de finalizar (nunca antes).
+      this.redProfesionalNotificaciones.detener();
       this.authService.logout();
       await this.router.navigate(['/login']);
       this.cerrandoSesion = false;

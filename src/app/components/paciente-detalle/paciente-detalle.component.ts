@@ -1,6 +1,6 @@
 import {
   Component,
-  OnInit
+  OnInit, OnDestroy
 } from '@angular/core';
 
 import {
@@ -17,7 +17,14 @@ import {
   RouterModule
 } from '@angular/router';
 
-import { forkJoin } from 'rxjs';
+import { forkJoin, Subject, takeUntil, finalize } from 'rxjs';
+import { PacienteVinculacionService } from '../../services/paciente-vinculacion.service';
+import { OrganizacionDestinoPaciente } from '../../models/paciente-vinculacion.models';
+import { HistoriaClinicaCompartidaComponent } from '../historia-clinica-compartida/historia-clinica-compartida.component';
+import { RedProfesionalService } from '../../services/red-profesional.service';
+import { HistoriaClinicaComparticionService } from '../../services/historia-clinica-comparticion.service';
+import { HistoriaClinicaCompartida, ComparticionCreada } from '../../models/historia-clinica-comparticion.models';
+import { CompartirHistoriaClinicaComponent, ContactoComparticion, EvolucionSeleccionable } from '../compartir-historia-clinica/compartir-historia-clinica.component';
 
 import {
   Paciente,
@@ -60,6 +67,9 @@ interface ArchivoConConsulta {
 
 
 interface FormularioConsulta {
+  notasPrivadas: string;
+  compartirContenidoClinico: boolean;
+  compartirContenidoClinicoOriginal: boolean;
   motivoConsulta: string;
 
   diagnostico: string;
@@ -100,7 +110,9 @@ interface FormularioPaciente {
   imports: [
     CommonModule,
     FormsModule,
-    RouterModule
+    RouterModule,
+    CompartirHistoriaClinicaComponent,
+    HistoriaClinicaCompartidaComponent
   ],
 
   templateUrl:
@@ -110,7 +122,157 @@ interface FormularioPaciente {
     './paciente-detalle.component.css'
 })
 export class PacienteDetalleComponent
-  implements OnInit {
+  implements OnInit, OnDestroy {
+
+  private readonly destruirExternas$ = new Subject<void>();
+  private readonly cancelarExternas$ = new Subject<void>();
+  cantidadExternas = 0;
+  externasAbiertas = false;
+  cargandoExternas = false;
+  errorExternas = false;
+  historiasExternas: HistoriaClinicaCompartida[] = [];
+  externaSeleccionada: string | null = null;
+
+  coincidenciasClinicas: OrganizacionDestinoPaciente[] = [];
+  organizacionesAnterioresIds: string[] = [];
+  autorizacionContinuidad = false;
+  cargandoCoincidencias = false;
+  vinculandoContinuidad = false;
+  errorContinuidad = '';
+  ocultarContinuidad = false;
+  private readonly cancelarContinuidad$ = new Subject<void>();
+
+  seleccionarOrganizacion(id: string, seleccionada: boolean): void {
+    if (this.vinculandoContinuidad || !this.coincidenciasClinicas.some(x => x.organizacionId === id)) return;
+    if (seleccionada && this.organizacionesAnterioresIds.length >= 50) return;
+    this.organizacionesAnterioresIds = seleccionada
+      ? [...new Set([...this.organizacionesAnterioresIds, id])]
+      : this.organizacionesAnterioresIds.filter(x => x !== id);
+    this.autorizacionContinuidad = false;
+  }
+
+  cargarCoincidenciasClinicas(): void {
+    this.cancelarContinuidad$.next();
+    this.coincidenciasClinicas = [];
+    this.organizacionesAnterioresIds = [];
+    this.autorizacionContinuidad = false;
+    this.errorContinuidad = '';
+    this.ocultarContinuidad = false;
+    const id = this.paciente?.id;
+    const turnoId = this.turnoOrigenId;
+    if (!this.puedeAccederClinica || !turnoId || !id) return;
+    this.cargandoCoincidencias = true;
+    this.vinculacionService.obtenerCoincidencias(turnoId, id).pipe(
+      takeUntil(this.cancelarContinuidad$), takeUntil(this.destruirExternas$),
+      finalize(() => this.cargandoCoincidencias = false)
+    ).subscribe({
+      next: items => {
+        if (this.paciente?.id !== id || this.turnoOrigenId !== turnoId) return;
+        this.coincidenciasClinicas = items;
+        if (items.length === 1) this.organizacionesAnterioresIds = [items[0].organizacionId];
+      },
+      error: () => {
+        if (this.paciente?.id === id && this.turnoOrigenId === turnoId)
+          this.errorContinuidad = 'No se pudieron comprobar los antecedentes.';
+      }
+    });
+  }
+
+  confirmarContinuidadClinica(): void {
+    const id = this.paciente?.id;
+    const turnoId = this.turnoOrigenId;
+    const seleccion = [...this.organizacionesAnterioresIds];
+    if (!id || !this.puedeAccederClinica || !turnoId || this.vinculandoContinuidad ||
+        this.cargandoCoincidencias || !this.autorizacionContinuidad || !seleccion.length ||
+        seleccion.length > 50 || !seleccion.every(s => this.coincidenciasClinicas.some(x => x.organizacionId === s))) return;
+    this.vinculandoContinuidad = true;
+    this.errorContinuidad = '';
+    this.vinculacionService.confirmarCoincidencias(turnoId, {
+      pacienteId: id,
+      organizacionesAnterioresIds: seleccion,
+      autorizacionConfirmada: true
+    }).pipe(takeUntil(this.cancelarContinuidad$), takeUntil(this.destruirExternas$),
+      finalize(() => this.vinculandoContinuidad = false)).subscribe({
+      next: resultados => {
+        if (this.paciente?.id !== id || this.turnoOrigenId !== turnoId) return;
+        if (!Array.isArray(resultados) || resultados.length !== seleccion.length ||
+            resultados.some(r => r.pacienteDestinoId?.toLowerCase() !== id.toLowerCase())) {
+          this.autorizacionContinuidad = false;
+          this.errorContinuidad = 'No se pudo verificar el resultado. Recargá la ficha.';
+          return;
+        }
+        this.cargarHistoria(id);
+        this.cargarCoincidenciasClinicas();
+        this.cambiarSeccion('historia');
+      },
+      error: () => {
+        if (this.paciente?.id !== id || this.turnoOrigenId !== turnoId) return;
+        this.autorizacionContinuidad = false;
+        this.errorContinuidad = 'No se pudo vincular. Revisá el turno y reintentá.';
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.cancelarContinuidad$.next();
+    this.cancelarContinuidad$.complete();
+    this.destruirExternas$.next();
+    this.destruirExternas$.complete();
+    this.cancelarExternas$.complete();
+    this.historiasExternas = [];
+    this.externaSeleccionada = null;
+  }
+
+  actualizarContadorExternas(): void {
+    this.cancelarExternas$.next();
+    this.cantidadExternas = 0;
+    this.externasAbiertas = false;
+    this.historiasExternas = [];
+    this.externaSeleccionada = null;
+    this.errorExternas = false;
+    const id = this.paciente?.id;
+    if (!id || !this.puedeAccederClinica) return;
+    this.comparticionService.obtenerCantidadRecibidasPorPaciente(id)
+      .pipe(takeUntil(this.destruirExternas$), takeUntil(this.cancelarExternas$))
+      .subscribe({ next: r => { if (this.paciente?.id === id) this.cantidadExternas = r.cantidad; },
+        error: e => { if (this.paciente?.id === id) this.errorExternas = ![403,404].includes(e.status); } });
+  }
+
+  alternarExternas(): void {
+    if (this.externasAbiertas) {
+      this.cancelarExternas$.next();
+      this.externasAbiertas = false;
+      this.historiasExternas = [];
+      return;
+    }
+    this.externasAbiertas = true;
+    this.cargarExternas();
+  }
+
+  cargarExternas(): void {
+    const id = this.paciente?.id;
+    if (!id || !this.puedeAccederClinica || !this.externasAbiertas) return;
+    this.cancelarExternas$.next();
+    this.cargandoExternas = true;
+    this.errorExternas = false;
+    this.historiasExternas = [];
+    this.comparticionService.obtenerRecibidasPorPaciente(id)
+      .pipe(takeUntil(this.destruirExternas$), takeUntil(this.cancelarExternas$), finalize(() => this.cargandoExternas = false))
+      .subscribe({ next: r => {
+        if (this.paciente?.id !== id || !this.externasAbiertas) return;
+        this.historiasExternas = r.filter(x => x.accesoVigente);
+        this.cantidadExternas = this.historiasExternas.length;
+        if (!this.cantidadExternas) this.externasAbiertas = false;
+      }, error: e => {
+        if ([403,404].includes(e.status)) { this.cantidadExternas = 0; this.externasAbiertas = false; }
+        else this.errorExternas = true;
+      }});
+  }
+
+  cerrarExterna(): void {
+    this.externaSeleccionada = null;
+    this.cargarExternas();
+  }
 
   paciente:
     Paciente | null =
@@ -308,7 +470,10 @@ finalizandoConsultaId: string | null = null;
     private readonly dialogoService:
       DialogoService,
       private readonly authService:
-  AuthService
+  AuthService,
+    private readonly redProfesionalService: RedProfesionalService,
+    private readonly comparticionService: HistoriaClinicaComparticionService,
+    private readonly vinculacionService: PacienteVinculacionService
   ) {}
 
 
@@ -413,6 +578,8 @@ if (
 this.cargando =
   false;
 
+this.actualizarContadorExternas();
+this.cargarCoincidenciasClinicas();
 
 if (
   this.puedeAccederClinica
@@ -524,7 +691,7 @@ else {
             (
               !this.consultaArchivoSeleccionadaId
               ||
-              !this.consultas.some(
+              !this.consultasPropias.some(
                 item =>
                   item.id ===
                   this.consultaArchivoSeleccionadaId
@@ -533,7 +700,7 @@ else {
           ) {
 
             this.consultaArchivoSeleccionadaId =
-              this.consultas[0].id;
+              this.consultasPropias[0]?.id ?? '';
           }
 
 
@@ -800,6 +967,7 @@ volver(): void {
 
     const tieneContenido =
       Boolean(
+        this.formularioConsulta.notasPrivadas.trim() ||
         this.formularioConsulta
           .motivoConsulta
           .trim()
@@ -907,6 +1075,9 @@ volver(): void {
         ||
         null,
 
+      notasPrivadas: this.formularioConsulta.notasPrivadas.trim(),
+      compartirConEquipo: this.formularioConsulta.compartirContenidoClinico,
+      compartirContenidoClinico: this.formularioConsulta.compartirContenidoClinico,
       datosConsulta:
         datosConsulta
     };
@@ -1668,6 +1839,7 @@ volver(): void {
 editarConsulta(
   consulta: ConsultaMedica
 ): void {
+  if (!this.puedeModificarConsulta(consulta)) return;
 
   if (consulta.estado === 2) {
 
@@ -1695,6 +1867,9 @@ editarConsulta(
     consulta;
 
   this.formularioConsulta = {
+    notasPrivadas: consulta.notasPrivadas ?? '',
+    compartirContenidoClinico: consulta.compartirConEquipo === true && consulta.compartirContenidoClinico === true,
+    compartirContenidoClinicoOriginal: consulta.compartirConEquipo === true && consulta.compartirContenidoClinico === true,
 
     motivoConsulta:
       consulta.motivoConsulta
@@ -1740,6 +1915,7 @@ async finalizarConsulta(
   consulta: ConsultaMedica
 ): Promise<void> {
 
+  if (!this.puedeModificarConsulta(consulta)) return;
   if (
     consulta.estado === 2 ||
     this.finalizandoConsultaId !== null
@@ -1849,6 +2025,7 @@ async finalizarConsulta(
 async eliminarConsulta(
   consulta: ConsultaMedica
 ): Promise<void> {
+  if (!this.puedeModificarConsulta(consulta)) return;
 
   if (consulta.estado === 2) {
 
@@ -1976,6 +2153,7 @@ async eliminarConsulta(
 
     if (
       !consulta
+      || !this.puedeModificarConsulta(consulta)
       ||
       this.guardandoConsulta
     ) {
@@ -2044,6 +2222,10 @@ async eliminarConsulta(
         ||
         null,
 
+      notasPrivadas: this.formularioConsulta.notasPrivadas.trim(),
+      ...(this.formularioConsulta.compartirContenidoClinico !== this.formularioConsulta.compartirContenidoClinicoOriginal
+        ? { compartirConEquipo: this.formularioConsulta.compartirContenidoClinico, compartirContenidoClinico: this.formularioConsulta.compartirContenidoClinico }
+        : {}),
       datosConsulta:
         datosConsulta
     };
@@ -2138,6 +2320,7 @@ async eliminarConsulta(
   consulta: ConsultaMedica
 ): void {
 
+  if ((consulta.esConsultaPropia !== true || consulta.esDeOtraOrganizacion)) return;
   const input =
     event.target;
 
@@ -2594,10 +2777,10 @@ async eliminarConsulta(
         );
 
 
-    if (!consulta) {
+    if (!consulta || (consulta.esConsultaPropia !== true || consulta.esDeOtraOrganizacion)) {
 
       this.alertaService.error(
-        'Consulta no encontrada',
+        'Consulta no disponible para adjuntar archivos',
         'No pudimos encontrar la consulta seleccionada.'
       );
 
@@ -2726,6 +2909,7 @@ async eliminarConsulta(
       ConsultaMedicaArchivo
   ): void {
 
+    if (!this.esArchivoPropio(archivo)) return;
     this.archivoEditandoNombreId =
       archivo.id;
 
@@ -2751,6 +2935,7 @@ async eliminarConsulta(
       ConsultaMedicaArchivo
   ): void {
 
+    if (!this.esArchivoPropio(archivo)) return;
     const nombre =
       this.nombreArchivoEditado
         .trim();
@@ -2919,6 +3104,7 @@ async eliminarConsulta(
       ConsultaMedicaArchivo
   ): Promise<void> {
 
+    if ((consulta.esConsultaPropia !== true || consulta.esDeOtraOrganizacion) || !this.esArchivoPropio(archivo)) return;
     const confirmar =
       await this.dialogoService
         .confirmar({
@@ -3003,6 +3189,144 @@ async eliminarConsulta(
   // =========================================================
   // HELPERS DE HISTORIA
   // =========================================================
+
+  mostrarComparticion = false;
+  cargandoContactosComparticion = false;
+  contactosComparticion: ContactoComparticion[] = [];
+  evolucionesComparticion: EvolucionSeleccionable[] = [];
+  mostrarAccesosCompartidos = false;
+  cargandoAccesosCompartidos = false;
+  errorAccesosCompartidos = false;
+  accesosCompartidos: HistoriaClinicaCompartida[] = [];
+  revocandoComparticion = false;
+  motivoRevocacion = '';
+  accesoARevocar: string | null = null;
+
+  get puedeCompartirHistoria(): boolean {
+    return this.puedeAccederClinica && !!this.paciente?.activo &&
+      !this.cargandoHistoria && !this.errorHistoria &&
+      this.consultas.some(c => (c.esConsultaPropia === true && !c.esDeOtraOrganizacion) && c.estado === 2);
+  }
+
+  abrirComparticion(): void {
+    if (!this.puedeCompartirHistoria || this.cargandoContactosComparticion || this.mostrarComparticion) return;
+    const pacienteId = this.paciente?.id;
+    this.cargandoContactosComparticion = true;
+    this.redProfesionalService.obtenerContactos().subscribe({
+      next: contactos => {
+        this.cargandoContactosComparticion = false;
+        if (this.paciente?.id !== pacienteId || !this.puedeCompartirHistoria) return;
+        this.contactosComparticion = contactos.filter(c => c.estado === 'Aceptada').map(c => ({
+          id: c.profesional.profesionalId,
+          nombre: c.profesional.nombrePublico || c.profesional.nickname || 'Profesional',
+          fotoUrl: c.profesional.fotoUrl || undefined
+        }));
+        this.evolucionesComparticion = this.consultas.filter(c => (c.esConsultaPropia === true && !c.esDeOtraOrganizacion) && c.estado === 2).map(c => ({
+          id: c.id, fecha: c.fecha, motivoConsulta: c.motivoConsulta,
+          archivos: (c.archivos || []).map(a => ({ id: a.id, nombreArchivo: a.nombreArchivo }))
+        }));
+        this.mostrarComparticion = true;
+      },
+      error: () => {
+        this.cargandoContactosComparticion = false;
+        this.alertaService.error('No pudimos cargar tus contactos', 'Intentá nuevamente.');
+      }
+    });
+  }
+
+  cerrarComparticion(): void {
+    this.mostrarComparticion = false;
+    this.contactosComparticion = [];
+    this.evolucionesComparticion = [];
+  }
+
+  historiaCompartida(resultado: ComparticionCreada[]): void {
+    this.cerrarComparticion();
+    this.alertaService.success('Historia compartida', `Compartida con ${resultado.length} profesionales.`);
+    this.abrirAccesosCompartidos();
+  }
+
+  abrirAccesosCompartidos(): void {
+    if (!this.puedeAccederClinica || !this.paciente || this.cargandoAccesosCompartidos) return;
+    const id = this.paciente.id;
+    this.mostrarAccesosCompartidos = true;
+    this.cargandoAccesosCompartidos = true;
+    this.errorAccesosCompartidos = false;
+    this.accesosCompartidos = [];
+    this.comparticionService.obtenerEnviadas(id).subscribe({
+      next: datos => {
+        this.cargandoAccesosCompartidos = false;
+        if (this.mostrarAccesosCompartidos && this.paciente?.id === id) this.accesosCompartidos = datos;
+      },
+      error: () => { this.cargandoAccesosCompartidos = false; this.errorAccesosCompartidos = true; }
+    });
+  }
+
+  cerrarAccesosCompartidos(): void {
+    if (this.revocandoComparticion) return;
+    this.mostrarAccesosCompartidos = false;
+    this.accesosCompartidos = [];
+    this.accesoARevocar = null;
+    this.motivoRevocacion = '';
+  }
+
+  revocarAccesoCompartido(acceso: HistoriaClinicaCompartida): void {
+    const motivo = this.motivoRevocacion.trim();
+    if (!this.puedeAccederClinica || !acceso.puedeRevocar || this.revocandoComparticion || !motivo || motivo.length > 500 || this.accesoARevocar !== acceso.id) return;
+    this.revocandoComparticion = true;
+    this.comparticionService.revocar(acceso.id, { motivo }).subscribe({
+      next: () => {
+        this.revocandoComparticion = false;
+        this.accesoARevocar = null;
+        this.motivoRevocacion = '';
+        this.alertaService.success('Acceso revocado');
+        this.abrirAccesosCompartidos();
+      },
+      error: () => {
+        this.revocandoComparticion = false;
+        this.alertaService.error('No pudimos revocar el acceso', 'Actualizá la lista e intentá nuevamente.');
+      }
+    });
+  }
+
+  get consultasPropias(): ConsultaMedica[] { return this.consultas.filter(c => (c.esConsultaPropia === true && !c.esDeOtraOrganizacion)); }
+  get consultaSeleccionadaEsPropia(): boolean { return this.consultasPropias.some(c => c.id === this.consultaArchivoSeleccionadaId); }
+  cambiandoVisibilidad = false;
+
+  puedeModificarConsulta(consulta: ConsultaMedica): boolean {
+    return (consulta.esConsultaPropia === true && !consulta.esDeOtraOrganizacion) && consulta.puedeEditar === true && consulta.estado !== 2;
+  }
+
+  esArchivoPropio(archivo: ConsultaMedicaArchivo): boolean {
+    return this.consultas.some(c => c.id === archivo.consultaMedicaId && (c.esConsultaPropia === true && !c.esDeOtraOrganizacion));
+  }
+
+  async cambiarVisibilidadConsulta(consulta: ConsultaMedica, compartir: boolean): Promise<void> {
+    if ((consulta.esConsultaPropia !== true || consulta.esDeOtraOrganizacion) || this.cambiandoVisibilidad) return;
+    this.cambiandoVisibilidad = true;
+    try {
+      const confirmar = await this.dialogoService.confirmar({
+        titulo: compartir ? 'Compartir evolución completa' : 'Dejar de compartir evolución',
+        mensaje: compartir ? 'El equipo autorizado podrá consultar el contenido clínico al finalizar la evolución. Las notas privadas quedan excluidas.' : 'Se retirará la visibilidad de esta evolución para el equipo.',
+        textoConfirmar: compartir ? 'Compartir' : 'Dejar de compartir',
+        textoCancelar: 'Cancelar'
+      });
+      if (!confirmar) { this.cambiandoVisibilidad = false; return; }
+      this.consultasMedicasService.actualizarVisibilidad(consulta.id, compartir).subscribe({
+        next: () => {
+          this.cambiandoVisibilidad = false;
+          this.cargarHistoria();
+          this.alertaService.success('Visibilidad actualizada');
+        },
+        error: error => {
+          this.cambiandoVisibilidad = false;
+          this.alertaService.error('No se pudo cambiar la visibilidad', this.obtenerMensajeError(error, 'Intentá nuevamente.'));
+        }
+      });
+    } catch {
+      this.cambiandoVisibilidad = false;
+    }
+  }
 
   obtenerUltimaConsulta():
     ConsultaMedica | null {
@@ -3508,6 +3832,9 @@ async eliminarConsulta(
     FormularioConsulta {
 
     return {
+      notasPrivadas: '',
+      compartirContenidoClinico: false,
+      compartirContenidoClinicoOriginal: false,
       motivoConsulta:
         '',
 

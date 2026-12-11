@@ -17,6 +17,7 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
+
 export type RolInicio =
   | 'ADMIN'
   | 'PROFESIONAL'

@@ -5,7 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
 
 import { AlertaService } from '../../services/alerta.service';
-import { CrearReservaPublicaRespuesta, DisponibilidadDiaPublica, ReservaPublicaService } from '../../services/reserva-publica.service';
+import { AutorizacionesReservaPublica, CrearReservaPublicaRespuesta, DisponibilidadDiaPublica, ReservaPublicaService } from '../../services/reserva-publica.service';
 import { ReservaMotivosPublicosService, MotivoPublico } from '../../services/reserva-motivos-publicos.service';
 import { environmentProduccion } from '../../../environments/environment';
 
@@ -239,6 +239,47 @@ export class FormularioComponent implements OnInit {
   obrasSociales:
     ObraSocialDetalleReserva[] = [];
   consentimientoAceptado = false;
+  autorizaciones: AutorizacionesReservaPublica | null = null;
+  cargandoAutorizaciones = false;
+  errorAutorizaciones = false;
+  autorizaIntercambioClinicoInterno = false;
+  private peticionAutorizaciones = 0;
+
+  private limpiarAutorizaciones(): void {
+    this.peticionAutorizaciones++;
+    this.autorizaciones = null;
+    this.cargandoAutorizaciones = false;
+    this.errorAutorizaciones = false;
+    this.consentimientoAceptado = false;
+    this.autorizaIntercambioClinicoInterno = false;
+  }
+
+  cargarAutorizaciones(): void {
+    this.limpiarAutorizaciones();
+    const p = this.profesionalSeleccionado;
+    const s = this.sucursalSeleccionada;
+    if (!p || !s || !this.slug) return;
+    const peticion = this.peticionAutorizaciones;
+    this.cargandoAutorizaciones = true;
+    this.reservaPublicaService.obtenerAutorizaciones(
+      this.slug,
+      s.profesionalOrganizacionId || p.profesionalOrganizacionId,
+      s.profesionalEspecialidadId || p.profesionalEspecialidadId,
+      s.id
+    ).subscribe({
+      next: datos => {
+        if (peticion !== this.peticionAutorizaciones) return;
+        this.autorizaciones = datos;
+        this.cargandoAutorizaciones = false;
+      },
+      error: () => {
+        if (peticion !== this.peticionAutorizaciones) return;
+        this.cargandoAutorizaciones = false;
+        this.errorAutorizaciones = true;
+      }
+    });
+  }
+
   // ==========================================
   // BÚSQUEDA
   // ==========================================
@@ -1112,6 +1153,7 @@ continuar(): void {
     this.pasos.length
   ) {
     this.pasoActual++;
+    if (this.pasoActual === 6) this.cargarAutorizaciones();
     // ======================================
     // AL ENTRAR AL PASO 5
     // CARGAMOS DISPONIBILIDAD REAL
@@ -1126,6 +1168,7 @@ continuar(): void {
 }
   volver(): void {
     if (this.pasoActual > 1) {
+      this.limpiarAutorizaciones();
       this.pasoActual--;
       this.irArriba();
     }
@@ -1139,6 +1182,7 @@ continuar(): void {
     ) {
       return;
     }
+    this.limpiarAutorizaciones();
     this.pasoActual = numero;
     this.irArriba();
   }
@@ -1368,6 +1412,11 @@ continuar(): void {
     }
   }
 confirmarTurno(): void {
+  if (this.cargandoAutorizaciones) return;
+  const autorizaciones = this.autorizaciones;
+  const autorizaCumpleanos = false;
+  // Solo registra la solicitud pendiente; no concede acceso clínico.
+  const autorizaIntercambioClinicoInterno = !!(this.autorizaIntercambioClinicoInterno && autorizaciones?.organizacionId && autorizaciones.versionAutorizacionIntercambioClinicoInterno);
   if ((this.sucursalSeleccionada?.esExterna && this.faltanDatosDestino) || !this.coberturaResuelta) { this.mostrarError("Revisá los datos y la cobertura del destino."); return; }
   if (this.cargandoMotivos || this.errorMotivos ||
       (this.motivosDisponibles.length > 0 && !this.motivoSeleccionadoId)) {
@@ -1493,7 +1542,12 @@ observaciones:
   ||
   null,
 aceptaCondicionesReservaYPrivacidad:
-  this.consentimientoAceptado
+  this.consentimientoAceptado,
+        autorizaCumpleanos,
+        autorizaIntercambioClinicoInterno,
+        organizacionEmisoraCumpleanosId: autorizaCumpleanos ? autorizaciones?.organizacionEmisoraCumpleanosId ?? null : null,
+        versionConsentimientoCumpleanos: autorizaCumpleanos ? autorizaciones?.versionConsentimientoCumpleanos ?? null : null,
+        versionAutorizacionIntercambioClinicoInterno: autorizaIntercambioClinicoInterno ? autorizaciones?.versionAutorizacionIntercambioClinicoInterno ?? null : null
       }
     )
     .subscribe({

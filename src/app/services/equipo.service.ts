@@ -12,6 +12,7 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
+
 export type RolEquipoBackend =
   | number
   | 'Admin'

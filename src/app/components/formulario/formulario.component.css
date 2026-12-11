@@ -3148,3 +3148,13 @@
 .datos-destino h3 { margin: 0 0 8px; color: var(--brand-primary); }
 .datos-destino p { font-size: 13px; }
 @media(max-width:650px){.datos-destino .booking-form{grid-template-columns:1fr;}}
+
+/* Términos y autorizaciones */
+.booking-legal { margin-top: 20px; }
+.booking-legal-title { margin: 0; font-size: 15px; font-weight: 700; color: #405d54; }
+.booking-legal .consent-card { margin-top: 10px; }
+.booking-legal .consent-card > input:focus-visible + .consent-check { outline: 2px solid var(--brand-primary); outline-offset: 3px; }
+.booking-legal .consent-card > input:disabled ~ span { opacity: .65; }
+.booking-legal-status { font-size: 12px; line-height: 1.5; color: #61766f; margin: 10px 0; }
+.booking-legal-retry { background: none; border: 0; color: var(--brand-primary); font: inherit; text-decoration: underline; cursor: pointer; }
+@media (max-width: 650px) { .booking-legal-title { font-size: 14px; } .booking-legal .consent-copy > span { font-size: 12px; } }

@@ -2,7 +2,7 @@ import {
 
   Component,
 
-  OnInit
+  OnInit, OnDestroy
 
 } from '@angular/core';
 
@@ -76,7 +76,7 @@ import {
 
 } from '../../services/alerta.service';
 
-import { Paciente, PacientesService } from '../../services/pacientesd.service';
+import { PacientesService, PacienteReserva } from '../../services/pacientesd.service';
 
 import { ConfiguracionOrganizacionService, ObraSocial } from '../../services/configuracion-organizacion.service';
 
@@ -140,7 +140,7 @@ registerLocaleData(
 
 export class NuevoTurnoComponent
 
-  implements OnInit {
+  implements OnInit, OnDestroy {
 
 
 
@@ -198,19 +198,19 @@ export class NuevoTurnoComponent
 
   pacientes:
 
-    Paciente[] = [];
+    PacienteReserva[] = [];
 
 
 
   pacientesFiltrados:
 
-    Paciente[] = [];
+    PacienteReserva[] = [];
 
 
 
   pacienteSeleccionado:
 
-    Paciente | null = null;
+    PacienteReserva | null = null;
 
 
 
@@ -407,6 +407,16 @@ horaSeleccionada = '';
     this.limpiarSeleccionSobreturno();
   }
 
+  get puedeConsultarSobreturnos(): boolean {
+    const id = this.obtenerProfesionalId();
+    if (!this.contextoActual || !id) return false;
+    const rol = String(this.contextoActual.rol).toLowerCase();
+    if (rol === '2' || rol === 'profesional') {
+      return !!this.profesionalActualId && id.toLowerCase() === this.profesionalActualId.toLowerCase();
+    }
+    return rol === '1' || rol === '3' || rol === 'admin' || rol === 'secretaria';
+  }
+
   cargarCupoSobreturnos(): void {
     const id = this.obtenerProfesionalId();
     const fecha = this.fechaSeleccionada;
@@ -414,10 +424,10 @@ horaSeleccionada = '';
     this.cupoSobreturnos = null;
     this.errorCupoSobreturnos = false;
     this.cargandoSobreturnos = false;
-    if (!id || !fecha) return;
+    if (!id || !fecha || !this.puedeConsultarSobreturnos) return;
     this.cargandoSobreturnos = true;
     const vigente = () => peticion === this.peticionSobreturnos &&
-      id === this.obtenerProfesionalId() && fecha === this.fechaSeleccionada;
+      id === this.obtenerProfesionalId() && fecha === this.fechaSeleccionada && this.puedeConsultarSobreturnos;
     this.turnosService.obtenerDisponibilidadSobreturnos(id, fecha).subscribe({
       next: cupo => {
         if (!vigente()) return;
@@ -444,6 +454,7 @@ horaSeleccionada = '';
       this.limpiarSeleccionSobreturno();
       return;
     }
+    if (!this.puedeConsultarSobreturnos) return;
     if (!this.cupoSobreturnos?.permitido || this.cupoSobreturnosAgotado || this.cargandoSobreturnos) return;
     this.limpiarSeleccionSobreturno();
     this.esSobreturno = true;
@@ -451,6 +462,7 @@ horaSeleccionada = '';
 
   get errorHorarioSobreturno(): string {
     if (!this.esSobreturno) return '';
+    if (!this.puedeConsultarSobreturnos) return 'No tenés permiso para asignar este sobreturno.';
     if (this.cargandoSobreturnos) return 'Consultando disponibilidad de sobreturnos...';
     if (!this.cupoSobreturnos?.permitido) return 'No tenés permiso para asignar este sobreturno.';
     if (this.cupoSobreturnosAgotado) return 'Se alcanzó el límite diario de sobreturnos.';
@@ -777,11 +789,7 @@ diasCalendario: {
 
           this.esProfesionalSolo =
 
-            actual.rol === 2 &&
-
-            !!actual
-
-              .profesionalOrganizacionId;
+            Number(actual.rol) === 2 || String(actual.rol).toLowerCase() === 'profesional';
 
 
 
@@ -819,105 +827,22 @@ diasCalendario: {
 
 
 
-  cargarPacientes(): void {
+  errorBusquedaPaciente = '';
+  dniNoEncontrado = false;
+  private secuenciaPaciente = 0;
+  private temporizadorPaciente: ReturnType<typeof setTimeout> | undefined;
 
-
-
-    this.cargandoPacientes =
-
-      true;
-
-
-
-    this.pacientesService
-
-      .obtenerPacientes(
-
-        1,
-
-        200
-
-      )
-
-      .subscribe({
-
-
-
-        next: (response: any) => {
-
-
-
-          const items =
-
-            response?.items ??
-
-            response?.Items ??
-
-            [];
-
-
-
-          this.pacientes =
-
-            Array.isArray(items)
-
-              ? items
-
-              : [];
-
-
-
-          this.pacientesFiltrados =
-
-            [...this.pacientes];
-
-
-
-          this.cargandoPacientes =
-
-            false;
-
-        },
-
-
-
-        error: (error: any) => {
-
-
-
-          console.error(
-
-            'Error cargando pacientes:',
-
-            error
-
-          );
-
-
-
-          this.cargandoPacientes =
-
-            false;
-
-
-
-          this.alertaService.error(
-
-            'No se pudieron cargar los pacientes',
-
-            'Intentá nuevamente en unos segundos.'
-
-          );
-
-        }
-
-      });
-
+  ngOnDestroy(): void {
+    this.secuenciaPaciente++;
+    clearTimeout(this.temporizadorPaciente);
   }
 
-
+  cargarPacientes(): void {
+    this.buscarPaciente();
+  }
 
 abrirCrearPaciente(): void {
+  if (!this.dniNoEncontrado || this.cargandoPacientes || this.errorBusquedaPaciente) return;
 
 
 
@@ -933,7 +858,7 @@ abrirCrearPaciente(): void {
 
     this.busquedaPaciente
 
-      .trim();
+      .trim().replace(/[.\- ]/g, '');
 
 
 
@@ -978,6 +903,7 @@ volverABuscarPaciente(): void {
 
 
   this.resetNuevoPaciente();
+  this.buscarPaciente();
 
 }
 
@@ -1279,17 +1205,8 @@ if (
 
          */
 
-        this.pacientes.push(
-
-          pacienteCreado
-
-        );
-
-
-
-        this.pacientesFiltrados =
-
-          [...this.pacientes];
+        this.pacientesFiltrados = [pacienteCreado];
+        this.dniNoEncontrado = false;
 
 
 
@@ -1396,82 +1313,52 @@ if (
 }
 
   buscarPaciente(): void {
-
-
-
-    const texto =
-
-      this.busquedaPaciente
-
-        .trim()
-
-        .toLowerCase();
-
-
-
-    if (!texto) {
-
-
-
-      this.pacientesFiltrados =
-
-        [...this.pacientes];
-
-
-
-      return;
-
-    }
-
-
-
-    this.pacientesFiltrados =
-
-      this.pacientes.filter(
-
-        paciente => {
-
-
-
-          const nombre =
-
-            `${paciente.nombre} ${paciente.apellido}`
-
-              .toLowerCase();
-
-
-
-          const dni =
-
-            paciente.dni
-
-              ?.toLowerCase() ??
-
-            '';
-
-
-
-          return (
-
-            nombre.includes(texto) ||
-
-            dni.includes(texto)
-
-          );
-
+    clearTimeout(this.temporizadorPaciente);
+    const secuencia = ++this.secuenciaPaciente;
+    const texto = this.busquedaPaciente.trim();
+    const dni = texto.replace(/[.\- ]/g, '');
+    const esDni = /^[0-9]{7,8}$/.test(dni);
+    this.pacientesFiltrados = [];
+    this.errorBusquedaPaciente = '';
+    this.dniNoEncontrado = false;
+    this.cargandoPacientes = true;
+    this.temporizadorPaciente = setTimeout(() => {
+      const vigente = () => secuencia === this.secuenciaPaciente;
+      const error = (e: any) => {
+        if (!vigente()) return;
+        this.cargandoPacientes = false;
+        if (esDni && e.status === 404) {
+          this.dniNoEncontrado = true;
+          return;
         }
-
-      );
-
+        this.errorBusquedaPaciente = e.status === 409
+          ? 'Hay pacientes duplicados con ese DNI. Contactá con administración.'
+          : e.status === 429 ? 'Demasiadas consultas. Esperá unos segundos.'
+          : 'No se pudo completar la búsqueda. Intentá nuevamente.';
+      };
+      if (esDni) {
+        this.pacientesService.buscarParaReserva(dni).subscribe({
+          next: paciente => {
+            if (!vigente()) return;
+            this.pacientesFiltrados = [paciente];
+            this.cargandoPacientes = false;
+          }, error
+        });
+      } else {
+        this.pacientesService.obtenerPacientes(1, 50, texto).subscribe({
+          next: respuesta => {
+            if (!vigente()) return;
+            this.pacientesFiltrados = respuesta.items ?? [];
+            this.cargandoPacientes = false;
+          }, error
+        });
+      }
+    }, texto ? 400 : 0);
   }
-
-
-
-
 
   seleccionarPaciente(
 
-    paciente: Paciente
+    paciente: PacienteReserva
 
   ): void {
 
@@ -1494,39 +1381,6 @@ if (
   private continuarDesdePaciente():
 
     void {
-
-
-
-    if (
-
-      this.esProfesionalSolo &&
-
-      this.profesionalActualId
-
-    ) {
-
-
-
-      this.pasoActual =
-
-        'especialidad';
-
-
-
-      this.cargarEspecialidades(
-
-        this.profesionalActualId
-
-      );
-
-
-
-      return;
-
-    }
-
-
-
     this.pasoActual =
 
       'profesional';
@@ -1655,9 +1509,13 @@ if (
 
 
 
-    this.profesionalSeleccionado =
-
-      profesional;
+    this.limpiarCupoSobreturnos();
+    this.peticionAgenda++;
+    this.horariosFiltrados = [];
+    this.horasDisponibles = [];
+    this.fechaSeleccionada = "";
+    this.horaSeleccionada = "";
+    this.profesionalSeleccionado = profesional;
 
 
 
@@ -2379,25 +2237,7 @@ volverPaso(): void {
 
 
 
-      if (this.esProfesionalSolo) {
-
-
-
-        this.pasoActual =
-
-          'paciente';
-
-
-
-      } else {
-
-
-
-        this.pasoActual =
-
-          'profesional';
-
-      }
+      this.pasoActual = 'profesional';
 
 
 
@@ -2558,25 +2398,6 @@ volverPaso(): void {
   obtenerProfesionalId():
 
     string | null {
-
-
-
-    if (
-
-      this.esProfesionalSolo
-
-    ) {
-
-
-
-      return this
-
-        .profesionalActualId;
-
-    }
-
-
-
     return this
 
       .profesionalSeleccionado
@@ -2667,7 +2488,7 @@ volverPaso(): void {
 
   obtenerInicialesPaciente(
 
-    paciente: Paciente
+    paciente: PacienteReserva
 
   ): string {
 
@@ -2716,8 +2537,6 @@ volverPaso(): void {
       case 'profesional':
 
         return (
-
-          this.esProfesionalSolo ||
 
           !!this
 
@@ -3067,6 +2886,9 @@ cargarHorariosParaTurno(): void {
 
 
 
+const especialidadId = this.especialidadSeleccionada.id;
+const sucursalId = this.sucursalSeleccionada.sucursalId;
+const vigente = () => this.obtenerProfesionalId() === profesionalId && this.especialidadSeleccionada?.id === especialidadId && this.sucursalSeleccionada?.sucursalId === sucursalId;
 this.horasDisponibles = [];
 this.cargandoHorarios = true;
 
@@ -3074,7 +2896,7 @@ this.cargandoHorarios = true;
 
   this.profesionalService
 
-    .obtenerHorariosProfesional()
+    .obtenerHorariosParaReserva(profesionalId)
 
     .subscribe({
 
@@ -3085,6 +2907,7 @@ this.cargandoHorarios = true;
         horarios: HorarioProfesional[]
 
       ) => {
+        if (!vigente()) return;
 
 
 

@@ -1,0 +1,43 @@
+<div class="clinica-overlay">
+  <section class="clinica-modal" role="dialog" aria-modal="true" aria-label="Historia clínica compartida">
+    <header><div><h2>Historia clínica compartida</h2><p>Acceso protegido · Solo lectura</p></div><button type="button" (click)="cerrarModal()" [disabled]="guardando" aria-label="Cerrar">×</button></header>
+    <main>
+      <p *ngIf="cargando" role="status">Verificando acceso...</p>
+      <div *ngIf="error" class="aviso" role="alert">{{ error }} <button type="button" (click)="cargar()">Reintentar</button></div>
+      <ng-container *ngIf="detalle as d">
+        <section class="paciente"><h3>{{ d.comparticion.pacienteNombre }}</h3><p>Compartida por {{ d.comparticion.remitenteNombre }} · {{ d.comparticion.organizacionNombre }}</p><p>Vencimiento: {{ d.comparticion.venceAt ? (d.comparticion.venceAt | date:'dd/MM/yyyy HH:mm') : 'Hasta revocación' }}</p></section>
+        <section class="incorporacion" *ngIf="!formulario">
+          <p *ngIf="consultandoEstado" role="status">Verificando incorporación...</p>
+          <ng-container *ngIf="estado as est">
+            <h3>{{ est.yaIncorporado ? 'Paciente incorporado' : 'Incorporar a mis pacientes' }}</h3>
+            <p *ngIf="est.mensaje">{{ est.mensaje }}</p>
+            <p *ngIf="est.estado === 'CoincidenciaEncontrada'">Existe una posible coincidencia. Verificá la identidad antes de vincular.</p>
+            <button class="principal" type="button" *ngIf="est.yaIncorporado && est.pacienteLocalId" (click)="verFicha()">Ver ficha del paciente</button>
+            <button class="principal" type="button" *ngIf="est.puedeIncorporar && !est.yaIncorporado" (click)="iniciarIncorporacion()">Incorporar paciente</button>
+          </ng-container>
+          <p *ngIf="errorIncorporacion" role="alert">{{ errorIncorporacion }}</p>
+          <button *ngIf="errorIncorporacion && !consultandoEstado" type="button" (click)="consultarEstado()">Verificar incorporación</button>
+        </section>
+        <section class="incorporacion" *ngIf="formulario">
+          <h3>Incorporar paciente</h3>
+          <p>Se incorporarán los datos básicos de identidad. Las historias externas seguirán siendo de solo lectura y estarán sujetas a sus permisos originales.</p>
+          <p *ngIf="!autorizacion" role="status">Cargando autorización...</p>
+          <div class="texto-autorizacion" *ngIf="autorizacion">{{ autorizacion.textoAutorizacion }}</div>
+          <div class="acciones-incorporacion"><button type="button" [disabled]="guardando" (click)="formulario = false">Cancelar</button><button class="principal" type="button" [disabled]="!puedeConfirmar" (click)="confirmarIncorporacion()">{{ guardando ? 'Incorporando...' : 'Confirmar e incorporar' }}</button></div>
+        </section>
+        <article class="evolucion" *ngFor="let e of d.evoluciones">
+          <h3>{{ e.fecha | date:'dd/MM/yyyy' }}</h3><p>{{ e.profesionalNombre }} · {{ e.especialidadNombre }}</p>
+          <ng-container *ngFor="let campo of [{titulo:'Motivo de consulta',valor:e.motivoConsulta},{titulo:'Diagnóstico',valor:e.diagnostico},{titulo:'Tratamiento',valor:e.tratamiento},{titulo:'Indicaciones',valor:e.indicaciones},{titulo:'Resumen',valor:e.resumenCompartido},{titulo:'Recomendaciones',valor:e.recomendacionesCompartidas},{titulo:'Próximo control',valor:e.proximoControl}]">
+            <div class="campo" *ngIf="campo.valor"><strong>{{ campo.titulo }}</strong><div>{{ campo.valor }}</div></div>
+          </ng-container>
+          <div *ngIf="e.archivos.length" class="campo"><strong>Estudios y archivos autorizados</strong><button class="archivo" type="button" *ngFor="let a of e.archivos" [disabled]="abriendo || formulario || guardando" (click)="abrirArchivo(a)">{{ a.nombreArchivo }} <span>Abrir archivo</span></button></div>
+        </article>
+        <p *ngIf="!d.evoluciones.length">No hay evoluciones disponibles.</p>
+        <p *ngIf="archivoError" role="alert">{{ archivoError }}</p>
+        <p *ngIf="abriendo" role="status">Verificando y abriendo archivo...</p>
+      </ng-container>
+    </main>
+    <footer><button type="button" (click)="cargar()" [disabled]="cargando || guardando || consultandoEstado || formulario">Actualizar acceso</button><button class="principal" type="button" (click)="cerrarModal()" [disabled]="guardando">Cerrar</button></footer>
+    <div class="vista" *ngIf="vista as v"><div><button type="button" (click)="cerrarArchivo()">Cerrar imagen ×</button><img [src]="v.url" [alt]="v.nombre"></div></div>
+  </section>
+</div>

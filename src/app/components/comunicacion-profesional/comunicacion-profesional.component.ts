@@ -7,6 +7,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AlertaService } from '../../services/alerta.service';
 import { environmentProduccion } from '../../../environments/environment';
 
+
+
 interface OrigenComunicacion {
   organizacionId: string;
   nombre: string;
