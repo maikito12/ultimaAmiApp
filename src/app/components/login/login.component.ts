@@ -88,64 +88,29 @@ export class LoginComponent {
         // OBTENER ORGANIZACIONES
         // ==========================================
 
-        // Con una sola membresía, el POST confirma en el servidor la
-        // organización activa, los permisos y la sesión antes de navegar.
-        // El menú seguirá pidiendo el listado al abrir el panel.
-        const unica = respuesta.organizaciones?.length === 1
-          ? respuesta.organizaciones[0] : null;
-        if (unica?.id && respuesta.token === this.auth.getToken()) {
-          return this.contextoService.cambiarOrganizacion(unica.id).pipe(
-            map(() => 'dashboard'),
-            catchError(error => {
-              // La organización puede haberse desactivado desde el login.
-              // Verificar el listado sin repetir la escritura.
-              if (error.status !== 400 && error.status !== 403) return throwError(() => error);
-              return this.contextoService.obtenerOrganizaciones().pipe(
-                switchMap(lista => lista.length === 0
-                  ? of('sin-organizacion') : throwError(() => error))
-              );
-            })
-          );
-        }
+        const inicial = this.auth.getOrganizacionInicial(respuesta);
+        if (!inicial) return this.resolverDesdeListado();
 
-        return this.contextoService
-          .obtenerOrganizaciones()
-          .pipe(
+        // El servidor vuelve a validar el acceso. El menú obtiene la lista
+        // actualizada al abrirse, también para cuentas con varias organizaciones.
+        return this.contextoService.cambiarOrganizacion(inicial).pipe(
+          map(() => 'dashboard'),
+          catchError(error => {
+            if ((error.status !== 400 && error.status !== 403) ||
+                respuesta.token !== this.auth.getToken()) {
+              return throwError(() => error);
+            }
 
-            switchMap(organizaciones => {
-
-              if (organizaciones.length === 0) {
-                return of('sin-organizacion');
-              }
-
-              // Priorizar la organización actual.
-              // Si solo tiene una, seleccionarla.
-              const organizacion =
-                organizaciones.find(o => o.esActual) ??
-                (
-                  organizaciones.length === 1
-                    ? organizaciones[0]
-                    : null
-                );
-
-              if (!organizacion) {
-                return of('seleccionar-organizacion');
-              }
-
-              // Sincronizar la organización
-              // antes de navegar.
-              return this.contextoService
-                .cambiarOrganizacion(
-                  organizacion.organizacionId
-                )
-                .pipe(
-                  map(() => 'dashboard')
-                );
-
-            })
-
-          );
-
+            // Si la organización dejó de estar disponible, consultar las
+            // vigentes. Nunca repetir el POST para la organización rechazada.
+            return this.resolverDesdeListado({
+              id: inicial,
+              error,
+              token: respuesta.token,
+              varias: respuesta.organizaciones.length > 1
+            });
+          })
+        );
       })
 
     ).subscribe({
@@ -212,6 +177,33 @@ export class LoginComponent {
 
     });
 
+  }
+
+  private resolverDesdeListado(rechazo?: {
+    id: string;
+    error: unknown;
+    token: string;
+    varias: boolean;
+  }) {
+    const token = rechazo?.token ?? this.auth.getToken();
+    return this.contextoService.obtenerOrganizaciones().pipe(
+      switchMap(lista => {
+        if (token !== this.auth.getToken()) {
+          return throwError(() => new Error('La sesión cambió. Volvé a ingresar.'));
+        }
+        if (lista.length === 0) return of('sin-organizacion');
+
+        const elegida = lista.find(o => o.esActual) ??
+          (lista.length === 1 ? lista[0] : null);
+        if (!elegida) return of('seleccionar-organizacion');
+        if (rechazo && (!rechazo.varias || elegida.organizacionId === rechazo.id)) {
+          return throwError(() => rechazo.error);
+        }
+
+        return this.contextoService.cambiarOrganizacion(elegida.organizacionId)
+          .pipe(map(() => 'dashboard'));
+      })
+    );
   }
 
   // Evitar otro envío mientras se descarga la pantalla de destino.

@@ -338,6 +338,16 @@ finalizandoConsultaId: string | null = null;
 
   private listaConsultas: ConsultaMedica[] = [];
   private archivosOrdenados?: ArchivoConConsulta[];
+  private cantidadArchivos?: number;
+  private filasPorConsulta = new WeakMap<ConsultaMedica, {
+    datos: ConsultaMedica['datosConsulta'];
+    filas: DatoClinicoFila[];
+  }>();
+
+  private invalidarArchivos(): void {
+    this.archivosOrdenados = undefined;
+    this.cantidadArchivos = undefined;
+  }
 
   get consultas(): ConsultaMedica[] {
     return this.listaConsultas;
@@ -345,7 +355,8 @@ finalizandoConsultaId: string | null = null;
 
   set consultas(valor: ConsultaMedica[]) {
     this.listaConsultas = valor;
-    this.archivosOrdenados = undefined;
+    this.filasPorConsulta = new WeakMap();
+    this.invalidarArchivos();
   }
 
   cargandoHistoria =
@@ -1416,15 +1427,15 @@ volver(): void {
     consulta: ConsultaMedica
   ): DatoClinicoFila[] {
 
-    return this.convertirDatosConsultaAFilas(
-      consulta.datosConsulta
-    )
-      .filter(
-        dato =>
-          dato.clave.trim()
-          ||
-          dato.valor.trim()
-      );
+    // Solo para lectura. El formulario de edición crea sus propias filas.
+    const datos = consulta.datosConsulta;
+    const previo = this.filasPorConsulta.get(consulta);
+    if (previo && previo.datos === datos) return previo.filas;
+
+    const filas = this.convertirDatosConsultaAFilas(datos)
+      .filter(dato => dato.clave.trim() || dato.valor.trim());
+    this.filasPorConsulta.set(consulta, { datos, filas });
+    return filas;
   }
 
 
@@ -2401,7 +2412,7 @@ async eliminarConsulta(
           archivoGuardado,
           ...(consulta.archivos ?? [])
         ];
-        this.archivosOrdenados = undefined;
+        this.invalidarArchivos();
 
         this.alertaService.success(
           'Archivo agregado',
@@ -2870,7 +2881,7 @@ async eliminarConsulta(
                 []
               )
             ];
-          this.archivosOrdenados = undefined;
+          this.invalidarArchivos();
 
 
           this.alertaService.success(
@@ -3166,7 +3177,7 @@ async eliminarConsulta(
                   item.id !==
                   archivo.id
               );
-          this.archivosOrdenados = undefined;
+          this.invalidarArchivos();
 
 
           this.alertaService.success(
@@ -3388,7 +3399,7 @@ async eliminarConsulta(
 
   totalArchivos(): number {
 
-    return this.consultas
+    return this.cantidadArchivos ??= this.consultas
       .reduce(
         (
           total,

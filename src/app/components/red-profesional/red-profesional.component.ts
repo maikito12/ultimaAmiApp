@@ -26,7 +26,8 @@ type EstadoNickname = 'vacio' | 'invalido' | 'consultando' | 'disponible' | 'ocu
 export class RedProfesionalComponent implements OnInit, OnDestroy {
   perfil: PerfilRedProfesional | null = null;
   contactos: ConexionProfesional[] = [];
-  solicitudes: ConexionProfesional[] = [];
+  recibidas: ConexionProfesional[] = [];
+  enviadas: ConexionProfesional[] = [];
   bloqueados: BloqueoProfesional[] = [];
   resultados: ProfesionalRed[] = [];
   pestana: Pestaña = 'mensajes';
@@ -55,7 +56,7 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   private escritores = new Map<string, ReturnType<typeof setTimeout>>();
 
   estaEscribiendo(id: string): boolean {
-    return this.escritores.has(id) && this.conversaciones.some(c => c.id === id && c.puedeEnviar);
+    return this.escritores.has(id) && this.chatsPorId.get(id)?.puedeEnviar === true;
   }
   cambiarBorrador(valor: string): void {
     this.borrador = valor;
@@ -80,8 +81,8 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
     if (id) void this.signalr.notificarEscritura(id, false);
   }
   private recibirEscritura(e: { conversacionId: string; profesionalId: string; escribiendo: boolean }): void {
-    const c = this.conversaciones.find(x => x.id === e.conversacionId && x.profesional.profesionalId === e.profesionalId);
-    if (!c?.puedeEnviar) return;
+    const c = this.chatsPorId.get(e.conversacionId);
+    if (!c?.puedeEnviar || c.profesional.profesionalId !== e.profesionalId) return;
     clearTimeout(this.escritores.get(c.id));
     this.escritores.delete(c.id);
     if (!e.escribiendo) return;
@@ -118,7 +119,10 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
       )), takeUntil(this.destruir$)).subscribe(r => {
         if (r) { this.contactos = r.contactos; this.bloqueados = r.bloqueados; }
       });
-    this.notificaciones.solicitudes$.pipe(takeUntil(this.destruir$)).subscribe(s => this.solicitudes = s);
+    this.notificaciones.solicitudes$.pipe(takeUntil(this.destruir$)).subscribe(lista => {
+      this.recibidas = lista.filter(s => s.estado === 'Pendiente' && !s.solicitudEnviadaPorMi);
+      this.enviadas = lista.filter(s => s.estado === 'Pendiente' && s.solicitudEnviadaPorMi);
+    });
     this.notificaciones.iniciar();
     this.signalr.redProfesionalActualizada$.pipe(debounceTime(150), takeUntil(this.destruir$)).subscribe(() => {
       if (!this.perfil) return;
@@ -160,8 +164,6 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
     });
   }
   buscar(pagina = 1): void { this.buscando = this.busqueda.trim().length >= 2; this.resultados = []; this.hayMas = false; this.errorBusqueda = ''; this.buscar$.next({ texto: this.busqueda.trim(), pagina }); }
-  get recibidas(): ConexionProfesional[] { return this.solicitudes.filter(s => s.estado === 'Pendiente' && !s.solicitudEnviadaPorMi); }
-  get enviadas(): ConexionProfesional[] { return this.solicitudes.filter(s => s.estado === 'Pendiente' && s.solicitudEnviadaPorMi); }
   ejecutar(accion: Observable<unknown>, mensaje: string): void {
     if (this.operando) return;
     this.operando = true; this.error = '';
@@ -185,10 +187,26 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   desbloquear(id: string): void { this.ejecutar(this.red.desbloquearProfesional(id), 'Profesional desbloqueado.'); }
   comparticionAbierta: string | null = null;
   abrirHistoria(m: MensajeProfesional): void { if (m.comparticionId) { this.cerrarVista(); this.comparticionAbierta = m.comparticionId; } }
-  conversaciones: ConversacionProfesional[] = [];
+  private listaChats: ConversacionProfesional[] = [];
+  private chatsPorId = new Map<string, ConversacionProfesional>();
+  private busquedaChat = '';
+  chatsFiltrados: ConversacionProfesional[] = [];
+
+  get conversaciones(): ConversacionProfesional[] { return this.listaChats; }
+  set conversaciones(lista: ConversacionProfesional[]) {
+    this.listaChats = lista;
+    this.chatsPorId = new Map(lista.map(c => [c.id, c]));
+    this.filtrarChats();
+  }
+
+  get filtroChat(): string { return this.busquedaChat; }
+  set filtroChat(valor: string) {
+    if (valor === this.busquedaChat) return;
+    this.busquedaChat = valor;
+    this.filtrarChats();
+  }
   activa: ConversacionProfesional | null = null;
   mensajes: MensajeProfesional[] = [];
-  filtroChat = '';
   borrador = '';
   sinLeer = 0;
   cargandoChat = false;
@@ -205,10 +223,9 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   @ViewChild('historialChat') historialChat?: ElementRef<HTMLDivElement>;
   porId(_indice: number, item: { id: string }): string { return item.id; }
 
-  get chatsFiltrados(): ConversacionProfesional[] {
+  private filtrarChats(): void {
     const q = this.filtroChat.trim().toLowerCase();
-    if (!q) return this.conversaciones;
-    return this.conversaciones.filter(c => `${c.profesional.nombrePublico || ''} ${c.profesional.nickname || ''}`.toLowerCase().includes(q));
+    this.chatsFiltrados = !q ? this.conversaciones : this.conversaciones.filter(c => `${c.profesional.nombrePublico || ''} ${c.profesional.nickname || ''}`.toLowerCase().includes(q));
   }
   seleccionarPestana(p: Pestaña): void {
     if (p !== 'mensajes') this.detenerEscritura();
@@ -224,11 +241,11 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
       next: lista => {
         if (v !== this.versionLista) return;
         this.conversaciones = lista;
-        for (const [id, timeout] of this.escritores) { if (!lista.some(c => c.id === id && c.puedeEnviar)) { clearTimeout(timeout); this.escritores.delete(id); } }
-        if (this.escrituraLocal && !lista.some(c => c.id === this.escrituraLocal && c.puedeEnviar)) this.detenerEscritura();
+        for (const [id, timeout] of this.escritores) { if (!this.chatsPorId.get(id)?.puedeEnviar) { clearTimeout(timeout); this.escritores.delete(id); } }
+        if (this.escrituraLocal && !this.chatsPorId.get(this.escrituraLocal)?.puedeEnviar) this.detenerEscritura();
         this.cargandoChat = false; this.errorChat = '';
         if (this.activa) {
-          this.activa = lista.find(c => c.id === this.activa?.id) || null;
+          this.activa = this.chatsPorId.get(this.activa.id) ?? null;
           if (!this.activa) { this.limpiarAdjuntos(); this.cerrarVista(); this.intento = null; }
           if (this.activa && this.pestana === 'mensajes') this.cargarHistorial(false);
         }

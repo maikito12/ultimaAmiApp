@@ -51,9 +51,11 @@ export class NotificacionesCampanitaComponent implements OnInit, OnDestroy {
   }
 
   private sondeo?: Subscription;
+  private lectura?: Subscription;
 
   ngOnDestroy(): void {
     this.sondeo?.unsubscribe();
+    this.lectura?.unsubscribe();
     this.destruir$.next();
     this.destruir$.complete();
   }
@@ -84,21 +86,27 @@ export class NotificacionesCampanitaComponent implements OnInit, OnDestroy {
   }
 
   actualizar(): void {
-    this.notificaciones.contarSinLeer()
-      .pipe(takeUntil(this.destruir$), catchError(() => EMPTY))
-      .subscribe(r => this.sinLeer = r.cantidad);
+    // Evitar que una respuesta anterior reemplace la bandeja más reciente.
+    this.lectura?.unsubscribe();
+    if (!this.abierto) {
+      this.cargando = false;
+      this.lectura = this.notificaciones.contarSinLeer()
+        .pipe(takeUntil(this.destruir$), catchError(() => EMPTY))
+        .subscribe(r => this.sinLeer = r.cantidad);
+      return;
+    }
 
-    if (!this.abierto) return;
     this.cargando = true;
     this.errorCarga = false;
-    this.notificaciones.listar()
+    this.lectura = this.notificaciones.bandeja()
       .pipe(takeUntil(this.destruir$), catchError(() => {
         this.cargando = false;
         this.errorCarga = true;
         return EMPTY;
       }))
-      .subscribe(items => {
-        this.items = items;
+      .subscribe(r => {
+        this.items = r.items;
+        this.sinLeer = r.cantidad;
         this.cargando = false;
       });
   }

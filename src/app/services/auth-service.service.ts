@@ -220,6 +220,20 @@ export class AuthService {
     }
   }
 
+  // Solo propone el contexto inicial. El servidor valida la membresía
+  // y la sesión en cambiar-organizacion antes de abrir el panel.
+  getOrganizacionInicial(respuesta: LoginResponse): string | null {
+    if (!respuesta.token || respuesta.token !== this.getToken()) return null;
+
+    const lista = respuesta.organizaciones;
+    if (!Array.isArray(lista) || lista.length === 0) return null;
+    if (lista.length === 1) return lista[0]?.id || null;
+
+    const id = this.leerPayloadToken(respuesta.token)?.organizacionId;
+    if (typeof id !== 'string' || !id) return null;
+    return lista.some(item => item?.id === id) ? id : null;
+  }
+
   getSesionId(
     token = this.getToken()
   ): string | null {

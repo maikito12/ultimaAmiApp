@@ -1,7 +1,7 @@
 
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, catchError, forkJoin, map } from 'rxjs';
 import { environmentProduccion } from '../../environments/environment';
 
 
@@ -39,6 +39,16 @@ export class NotificacionesInternasService {
   // ==========================================
   // LISTAR NOTIFICACIONES
   // ==========================================
+
+  bandeja(): Observable<{ cantidad: number; items: NotificacionInterna[] }> {
+    return this.http.get<{ cantidad: number; items: NotificacionInterna[] }>(
+      `${this.url}/bandeja`
+    ).pipe(catchError(error => {
+      if (error?.status !== 404 && error?.status !== 405) throw error;
+      return forkJoin({ total: this.contarSinLeer(), items: this.listar() })
+        .pipe(map(({ total, items }) => ({ cantidad: total.cantidad, items })));
+    }));
+  }
 
   listar(): Observable<NotificacionInterna[]> {
     return this.http.get<NotificacionInterna[]>(this.url);
