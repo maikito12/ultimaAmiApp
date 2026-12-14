@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { catchError, forkJoin, map, Observable, throwError } from 'rxjs';
 import { environmentProduccion } from '../../environments/environment';
 
 
@@ -31,6 +31,30 @@ export class TurnosService {
   obtenerAgenda(filtro: any): Observable<any[]> {
     return this.http.post<any[]>(`${this.URL_BASE}/agenda`, filtro);
   }
+
+  // El componente arma siete filtros consecutivos con los mismos criterios.
+  obtenerAgendaSemanal(filtros: readonly { fecha: string }[]): Observable<any[][]> {
+    if (filtros.length !== 7) {
+      return throwError(() => new Error('Faltan fechas en la semana.'));
+    }
+
+    return this.http.post<any[][]>(`${this.URL_BASE}/agenda-semana`, filtros[0]).pipe(
+      catchError(error => {
+        // Durante un despliegue puede seguir activa la versión anterior de la API.
+        if (error.status === 404 || error.status === 405) {
+          return forkJoin(filtros.map(filtro => this.obtenerAgenda(filtro)));
+        }
+        return throwError(() => error);
+      }),
+      map(dias => {
+        if (!Array.isArray(dias) || dias.length !== 7 || !dias.every(Array.isArray)) {
+          throw new Error('Respuesta de agenda semanal incompleta.');
+        }
+        return dias;
+      })
+    );
+  }
+
 obtenerOcupacionGlobal(
   profesionalOrganizacionId: string,
   fecha: string

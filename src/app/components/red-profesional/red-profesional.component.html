@@ -55,7 +55,7 @@
           <input class="search-input" type="search" [(ngModel)]="filtroChat" placeholder="Buscar conversación" aria-label="Buscar conversación">
           <p *ngIf="cargandoChat && !conversaciones.length">Cargando conversaciones...</p>
           <p *ngIf="!cargandoChat && !chatsFiltrados.length">No hay conversaciones para mostrar.</p>
-          <button type="button" class="chat-item" *ngFor="let c of chatsFiltrados" [class.seleccionado]="activa?.id === c.id" (click)="abrirChat(c)" [disabled]="enviandoChat">
+          <button type="button" class="chat-item" *ngFor="let c of chatsFiltrados; trackBy: porId" [class.seleccionado]="activa?.id === c.id" (click)="abrirChat(c)" [disabled]="enviandoChat">
             <ng-container *ngTemplateOutlet="fotoChat; context: {$implicit: c.profesional}"></ng-container>
             <div class="chat-item-copy"><strong>{{ c.profesional.nombrePublico || c.profesional.nickname }}</strong><small [class.chat-escribiendo-texto]="estaEscribiendo(c.id)">{{ estaEscribiendo(c.id) ? 'Escribiendo...' : resumenMensaje(c.ultimoMensaje) }}</small></div>
             <div class="chat-meta"><small>{{ c.ultimoMensajeAt | date:'HH:mm' }}</small><span class="chat-badge" *ngIf="c.mensajesSinLeer">{{ c.mensajesSinLeer }}</span></div>
@@ -70,13 +70,13 @@
               <button *ngIf="hayMasChat" class="button button-secondary chat-anteriores" [disabled]="cargandoHistorial" (click)="cargarHistorial(true)">Cargar mensajes anteriores</button>
               <p *ngIf="cargandoHistorial && !mensajes.length">Cargando mensajes...</p>
               <p *ngIf="!cargandoHistorial && !mensajes.length">Todavía no hay mensajes.</p>
-              <ng-container *ngFor="let m of mensajes; let i = index">
+              <ng-container *ngFor="let m of mensajes; let i = index; trackBy: porId">
                 <div class="chat-dia" *ngIf="i === 0 || (m.createdAt | date:'yyyy-MM-dd') !== (mensajes[i - 1].createdAt | date:'yyyy-MM-dd')"><span>{{ m.createdAt | date:'dd/MM/yyyy' }}</span></div>
                 <div class="chat-linea" [class.propio]="m.enviadoPorMi"><div class="chat-burbuja"><div class="chat-clinica" *ngIf="m.comparticionId; else mensajeNormal">
                     <strong>Historia clínica compartida</strong><span>Acceso clínico protegido · Solo lectura</span>
                     <button type="button" (click)="abrirHistoria(m)">Ver historia clínica</button>
                   </div><ng-template #mensajeNormal><div class="chat-contenido" *ngIf="m.contenido">{{ m.contenido }}</div></ng-template>
-                  <div class="chat-archivo" *ngFor="let a of m.archivos">
+                  <div class="chat-archivo" *ngFor="let a of m.archivos; trackBy: porId">
                     <span class="archivo-icono" aria-hidden="true">{{ esImagen(a) ? '▧' : '📄' }}</span>
                     <div class="archivo-info"><strong>{{ a.nombreOriginal }}</strong><span>{{ tamanoArchivo(a.tamanoBytes) }}</span></div>
                     <button *ngIf="esImagen(a)" type="button" class="archivo-accion" [disabled]="descargando.has(a.id)" (click)="abrirArchivo(a, true)" aria-label="Ver imagen">Ver</button>

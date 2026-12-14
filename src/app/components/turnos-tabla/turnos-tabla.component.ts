@@ -5,7 +5,7 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin, Subscription, debounceTime } from 'rxjs';
+import { Subscription, debounceTime } from 'rxjs';
 import { TurnosService } from '../../services/turno-service.service';
 
 import { ContextoService } from '../../services/contexto.service';
@@ -318,6 +318,7 @@ export class TurnosComponent
 
 
 private signalrSubscription?: Subscription;
+private peticionAgenda?: Subscription;
 
 
 
@@ -395,6 +396,7 @@ ngOnDestroy(): void {
 
   // Evitamos suscripciones duplicadas
   // cuando el usuario cambia de pantalla.
+  this.peticionAgenda?.unsubscribe();
   this.signalrSubscription?.unsubscribe();
 
 }
@@ -646,6 +648,8 @@ ngOnDestroy(): void {
 
 
   cargarTurnos(): void {
+    // Una respuesta anterior no debe reemplazar la fecha elegida.
+    this.peticionAgenda?.unsubscribe();
 
 
 
@@ -697,22 +701,9 @@ ngOnDestroy(): void {
 
 
 
-    const filtro =
-
-      this.construirFiltroAgenda(
-
-        this.fechaSeleccionada
-
-      );
-
-
-
-
-
-    this.turnosService
-
-      .obtenerAgenda(filtro)
-
+    const fecha = this.fechaSeleccionada;
+    const filtro = this.construirFiltroAgenda(fecha);
+    this.peticionAgenda = this.turnosService.obtenerAgenda(filtro)
       .subscribe({
 
 
@@ -721,35 +712,11 @@ ngOnDestroy(): void {
 
 
 
-        const turnos =
-
-  this.normalizarRespuesta(
-
-    response
-
-  );
-
-
-
-
-
-this.turnos =
-
-  turnos.map(turno => ({
-
-    ...turno,
-
-
-
-    fecha:
-
-      turno?.fecha ??
-
-      this.fechaSeleccionada
-
-  }));
-
-
+          const turnos = this.normalizarRespuesta(response);
+          this.turnos = turnos.map(turno => ({
+            ...turno,
+            fecha: turno?.fecha ?? fecha
+          }));
 
           this.actualizarProfesionalesFiltro();
 
@@ -844,32 +811,9 @@ private cargarSemana(): void {
 
 
 
-  const requests =
-
-    this.diasSemana.map(
-
-      dia =>
-
-        this.turnosService
-
-          .obtenerAgenda(
-
-            this.construirFiltroAgenda(
-
-              dia.fecha
-
-            )
-
-          )
-
-    );
-
-
-
-
-
-  forkJoin(requests)
-
+  const fechas = this.diasSemana.map(dia => dia.fecha);
+  const filtros = fechas.map(fecha => this.construirFiltroAgenda(fecha));
+  this.peticionAgenda = this.turnosService.obtenerAgendaSemanal(filtros)
     .subscribe({
 
 
@@ -892,7 +836,7 @@ private cargarSemana(): void {
 
             const fechaDelDia =
 
-              this.diasSemana[index].fecha;
+              fechas[index];
 
 
 
@@ -910,26 +854,7 @@ private cargarSemana(): void {
 
 
 
-            // =============================================
-
-            // IMPORTANTE
-
-            // =============================================
-
-            // El endpoint agenda no devuelve la fecha
-
-            // dentro de cada turno.
-
-            //
-
-            // Como sabemos qué request pertenece a qué día,
-
-            // se la agregamos acá.
-
-            // =============================================
-
-
-
+            // El índice corresponde a la fecha solicitada, aun en días vacíos.
             const turnosConFecha =
 
               turnos.map(turno => ({
@@ -2935,45 +2860,25 @@ if (
 
 
 
-obtenerTurnosDia(
+  private listaAgrupada?: any[];
+  private readonly turnosPorFecha = new Map<string, any[]>();
+  private readonly diaVacio: any[] = [];
 
-  fecha: string
-
-): any[] {
-
-
-
-  return this.turnosFiltrados
-
-    .filter(
-
-      turno =>
-
-        this.obtenerFechaTurno(
-
-          turno
-
-        ) === fecha
-
-    )
-
-    .sort(
-
-      (a, b) =>
-
-        this.obtenerHora(a)
-
-          .localeCompare(
-
-            this.obtenerHora(b)
-
-          )
-
-    );
-
-}
-
-
+  obtenerTurnosDia(fecha: string): any[] {
+    // Cada filtro y recarga reemplaza el array y ya lo ordena por fecha
+    // y hora. Agruparlo una vez sirve para las tarjetas y sus contadores.
+    if (this.listaAgrupada !== this.turnosFiltrados) {
+      this.turnosPorFecha.clear();
+      this.listaAgrupada = this.turnosFiltrados;
+      for (const turno of this.turnosFiltrados) {
+        const dia = this.obtenerFechaTurno(turno);
+        const grupo = this.turnosPorFecha.get(dia);
+        if (grupo) grupo.push(turno);
+        else this.turnosPorFecha.set(dia, [turno]);
+      }
+    }
+    return this.turnosPorFecha.get(fecha) ?? this.diaVacio;
+  }
 
   // =======================================================
 

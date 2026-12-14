@@ -1,42 +1,10 @@
 
 import { Routes } from '@angular/router';
 
-import { FormularioComponent } from './components/formulario/formulario.component';
-import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { LoginComponent } from './components/login/login.component';
-import { InicioComponent } from './components/inicio/inicio.component';
-import { TurnosComponent } from './components/turnos-tabla/turnos-tabla.component';
-import { PacientesListaComponent } from './components/clientes-tabla/clientes-tabla.component';
-import { EstadisticasComponent } from './components/estadisticas/estadisticas.component';
-import { InactividadComponent } from './inactividad/inactividad.component';
-import { GestionEquipoComponent } from './components/gestion-equipo/gestion-equipo.component';
 
 import { authGuard } from './guards/auth.guard';
 import { superAdminGuard } from './guards/super-admin.guard';
-
-import { RegistroComponent } from './components/registro/registro.component';
-import { SuscripcionComponent } from './components/suscripcion/suscripcion.component';
-import { MiPerfilComponent } from './components/perfil-profesional/perfil-profesional.component';
-import { PacienteDetalleComponent } from './components/paciente-detalle/paciente-detalle.component';
-import { NuevoTurnoComponent } from './components/nuevo-turno/nuevo-turno.component';
-import { ReservaOnlineComponent } from './components/reserva-online/reserva-online.component';
-import { BloqueosAgendaComponent } from './components/bloqueos-agenda/bloqueos-agenda.component';
-import { AutomatizacionesComponent } from './components/automatizaciones/automatizaciones.component';
-import { SuperAdminComponent } from './components/super-admin/super-admin.component';
-
-// ==========================================
-// DOCUMENTOS LEGALES
-// ==========================================
-
-import { TerminosCondicionesComponent } from './components/legal/terminos-condiciones/terminos-condiciones.component';
-import { CondicionesReservaComponent } from './components/legal/condiciones-reserva/condiciones-reserva.component';
-import { PoliticaPrivacidadComponent } from './components/legal/politica-privacidad/politica-privacidad.component';
-
-// ==========================================
-// LANDING PÚBLICA
-// ==========================================
-
-import { LandingComponent } from './components/landing/landing.component';
 
 export const routes: Routes = [
 
@@ -46,7 +14,8 @@ export const routes: Routes = [
 
   {
     path: '',
-    component: LandingComponent,
+    loadComponent: () =>
+      import('./components/landing/landing.component').then(m => m.LandingComponent),
     pathMatch: 'full'
   },
 
@@ -104,17 +73,20 @@ export const routes: Routes = [
 
   {
     path: 'terminos',
-    component: TerminosCondicionesComponent
+    loadComponent: () =>
+      import('./components/legal/terminos-condiciones/terminos-condiciones.component').then(m => m.TerminosCondicionesComponent)
   },
 
   {
     path: 'condiciones-reserva',
-    component: CondicionesReservaComponent
+    loadComponent: () =>
+      import('./components/legal/condiciones-reserva/condiciones-reserva.component').then(m => m.CondicionesReservaComponent)
   },
 
   {
     path: 'privacidad',
-    component: PoliticaPrivacidadComponent
+    loadComponent: () =>
+      import('./components/legal/politica-privacidad/politica-privacidad.component').then(m => m.PoliticaPrivacidadComponent)
   },
 
   // ==========================================
@@ -123,7 +95,8 @@ export const routes: Routes = [
 
   {
     path: 'dashboard',
-    component: DashboardComponent,
+    loadComponent: () =>
+      import('./components/dashboard/dashboard.component').then(m => m.DashboardComponent),
     canActivate: [authGuard],
 
     children: [
@@ -136,22 +109,26 @@ export const routes: Routes = [
 
       {
         path: 'inicio',
-        component: InicioComponent
+        loadComponent: () =>
+          import('./components/inicio/inicio.component').then(m => m.InicioComponent)
       },
 
       {
         path: 'turnos/nuevo',
-        component: NuevoTurnoComponent
+        loadComponent: () =>
+          import('./components/nuevo-turno/nuevo-turno.component').then(m => m.NuevoTurnoComponent)
       },
 
       {
         path: 'turnos',
-        component: TurnosComponent
+        loadComponent: () =>
+          import('./components/turnos-tabla/turnos-tabla.component').then(m => m.TurnosComponent)
       },
 
       {
         path: 'bloqueos-agenda',
-        component: BloqueosAgendaComponent
+        loadComponent: () =>
+          import('./components/bloqueos-agenda/bloqueos-agenda.component').then(m => m.BloqueosAgendaComponent)
       },
 
       {
@@ -166,47 +143,56 @@ export const routes: Routes = [
 
       {
         path: 'clientes',
-        component: PacientesListaComponent
+        loadComponent: () =>
+          import('./components/clientes-tabla/clientes-tabla.component').then(m => m.PacientesListaComponent)
       },
 
       {
         path: 'clientes/:id',
-        component: PacienteDetalleComponent
+        loadComponent: () =>
+          import('./components/paciente-detalle/paciente-detalle.component').then(m => m.PacienteDetalleComponent)
       },
 
       {
         path: 'estadisticas',
-        component: EstadisticasComponent
+        loadComponent: () =>
+          import('./components/estadisticas/estadisticas.component').then(m => m.EstadisticasComponent)
       },
 
       {
         path: 'gestion-equipo',
-        component: GestionEquipoComponent
+        loadComponent: () =>
+          import('./components/gestion-equipo/gestion-equipo.component').then(m => m.GestionEquipoComponent)
       },
 
       {
         path: 'inactividad',
-        component: InactividadComponent
+        loadComponent: () =>
+          import('./inactividad/inactividad.component').then(m => m.InactividadComponent)
       },
 
       {
         path: 'mi-perfil',
-        component: MiPerfilComponent
+        loadComponent: () =>
+          import('./components/perfil-profesional/perfil-profesional.component').then(m => m.MiPerfilComponent)
       },
 
       {
         path: 'suscripcion',
-        component: SuscripcionComponent
+        loadComponent: () =>
+          import('./components/suscripcion/suscripcion.component').then(m => m.SuscripcionComponent)
       },
 
       {
         path: 'reserva-online',
-        component: ReservaOnlineComponent
+        loadComponent: () =>
+          import('./components/reserva-online/reserva-online.component').then(m => m.ReservaOnlineComponent)
       },
 
       {
         path: 'automatizaciones',
-        component: AutomatizacionesComponent
+        loadComponent: () =>
+          import('./components/automatizaciones/automatizaciones.component').then(m => m.AutomatizacionesComponent)
       },
       {
   path: 'red-profesional',
@@ -237,7 +223,8 @@ export const routes: Routes = [
 
   {
     path: 'registro',
-    component: RegistroComponent
+    loadComponent: () =>
+      import('./components/registro/registro.component').then(m => m.RegistroComponent)
   },
 
   // ==========================================
@@ -275,7 +262,8 @@ export const routes: Routes = [
 
   {
     path: 'super-admin',
-    component: SuperAdminComponent,
+    loadComponent: () =>
+      import('./components/super-admin/super-admin.component').then(m => m.SuperAdminComponent),
     canActivate: [superAdminGuard]
   },
 
@@ -285,7 +273,8 @@ export const routes: Routes = [
 
   {
     path: 'reservar/:slug',
-    component: FormularioComponent
+    loadComponent: () =>
+      import('./components/formulario/formulario.component').then(m => m.FormularioComponent)
   },
 
   // ==========================================

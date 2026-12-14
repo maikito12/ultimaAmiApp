@@ -336,10 +336,17 @@ finalizandoConsultaId: string | null = null;
   // HISTORIA CLÍNICA
   // =========================================================
 
-  consultas:
-    ConsultaMedica[] =
-      [];
+  private listaConsultas: ConsultaMedica[] = [];
+  private archivosOrdenados?: ArchivoConConsulta[];
 
+  get consultas(): ConsultaMedica[] {
+    return this.listaConsultas;
+  }
+
+  set consultas(valor: ConsultaMedica[]) {
+    this.listaConsultas = valor;
+    this.archivosOrdenados = undefined;
+  }
 
   cargandoHistoria =
     false;
@@ -2394,6 +2401,7 @@ async eliminarConsulta(
           archivoGuardado,
           ...(consulta.archivos ?? [])
         ];
+        this.archivosOrdenados = undefined;
 
         this.alertaService.success(
           'Archivo agregado',
@@ -2862,6 +2870,7 @@ async eliminarConsulta(
                 []
               )
             ];
+          this.archivosOrdenados = undefined;
 
 
           this.alertaService.success(
@@ -3157,6 +3166,7 @@ async eliminarConsulta(
                   item.id !==
                   archivo.id
               );
+          this.archivosOrdenados = undefined;
 
 
           this.alertaService.success(
@@ -3340,7 +3350,8 @@ async eliminarConsulta(
   obtenerTodosLosArchivos():
     ArchivoConConsulta[] {
 
-    return this.consultas
+    // Solo en esta instancia. Invalidar al reemplazar la historia o sus adjuntos.
+    return this.archivosOrdenados ??= this.consultas
       .flatMap(
         consulta =>
           (

@@ -1,9 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { Component, ElementRef, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
-import { EMPTY, Subject, interval } from 'rxjs';
+import { EMPTY, Subject, Subscription, interval } from 'rxjs';
 import { catchError, takeUntil } from 'rxjs/operators';
-import * as QRCode from 'qrcode';
 import {
   NotificacionInterna,
   NotificacionesInternasService
@@ -40,12 +39,21 @@ export class NotificacionesCampanitaComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.actualizar();
-    // La campanita actualiza el contador cada 15 s mientras la web está abierta.
-    interval(15000).pipe(takeUntil(this.destruir$)).subscribe(() => this.actualizar());
+    this.sincronizarVisibilidad();
   }
 
+  @HostListener('document:visibilitychange')
+  sincronizarVisibilidad(): void {
+    this.sondeo?.unsubscribe();
+    if (document.hidden) return;
+    this.actualizar();
+    this.sondeo = interval(15000).subscribe(() => this.actualizar());
+  }
+
+  private sondeo?: Subscription;
+
   ngOnDestroy(): void {
+    this.sondeo?.unsubscribe();
     this.destruir$.next();
     this.destruir$.complete();
   }
@@ -151,6 +159,7 @@ export class NotificacionesCampanitaComponent implements OnInit, OnDestroy {
 
     this.qrNotificacionesError = '';
     try {
+      const QRCode = (await import('qrcode')).default;
       this.qrNotificaciones = await QRCode.toDataURL(this.enlaceNotificaciones, {
         errorCorrectionLevel: 'M',
         width: 280,

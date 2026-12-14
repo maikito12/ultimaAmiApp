@@ -10,6 +10,8 @@ import {
 } from '@angular/router';
 
 import {
+  catchError,
+  throwError,
   switchMap,
   map,
   of
@@ -72,7 +74,7 @@ export class LoginComponent {
       password: this.password
     }).pipe(
 
-      switchMap(() => {
+      switchMap(respuesta => {
 
         // ==========================================
         // SUPER ADMIN
@@ -85,6 +87,26 @@ export class LoginComponent {
         // ==========================================
         // OBTENER ORGANIZACIONES
         // ==========================================
+
+        // Con una sola membresía, el POST confirma en el servidor la
+        // organización activa, los permisos y la sesión antes de navegar.
+        // El menú seguirá pidiendo el listado al abrir el panel.
+        const unica = respuesta.organizaciones?.length === 1
+          ? respuesta.organizaciones[0] : null;
+        if (unica?.id && respuesta.token === this.auth.getToken()) {
+          return this.contextoService.cambiarOrganizacion(unica.id).pipe(
+            map(() => 'dashboard'),
+            catchError(error => {
+              // La organización puede haberse desactivado desde el login.
+              // Verificar el listado sin repetir la escritura.
+              if (error.status !== 400 && error.status !== 403) return throwError(() => error);
+              return this.contextoService.obtenerOrganizaciones().pipe(
+                switchMap(lista => lista.length === 0
+                  ? of('sin-organizacion') : throwError(() => error))
+              );
+            })
+          );
+        }
 
         return this.contextoService
           .obtenerOrganizaciones()
@@ -134,8 +156,6 @@ export class LoginComponent {
 
       next: destino => {
 
-        this.cargando = false;
-
         // Obtener la redirección del QR.
         const redireccion =
           this.route.snapshot.queryParamMap.get('redirect');
@@ -150,40 +170,16 @@ export class LoginComponent {
 
         if (destino === 'super-admin') {
 
-          this.router.navigate(['/super-admin']);
+          this.navegarTrasLogin('/super-admin');
           return;
-
         }
-
-        // ==========================================
-        // USUARIO CON ORGANIZACIÓN
-        // ==========================================
 
         if (destino === 'dashboard') {
-
-          if (vieneDeQR) {
-
-            // Acceso desde el QR del celular.
-            this.router.navigate([
-              '/activar-notificaciones'
-            ]);
-
-          } else {
-
-            // Login normal desde la web.
-            this.router.navigate([
-              '/dashboard'
-            ]);
-
-          }
-
+          this.navegarTrasLogin(vieneDeQR ? '/activar-notificaciones' : '/dashboard');
           return;
         }
 
-        // ==========================================
-        // SIN ORGANIZACIÓN SELECCIONADA
-        // ==========================================
-
+        this.cargando = false;
         this.alertaService.info(
           'Seleccionar organización',
           'Necesitás seleccionar una organización para continuar.'
@@ -216,6 +212,13 @@ export class LoginComponent {
 
     });
 
+  }
+
+  // Evitar otro envío mientras se descarga la pantalla de destino.
+  private navegarTrasLogin(ruta: string): void {
+    this.router.navigate([ruta])
+      .catch(() => this.alertaService.error('No se pudo abrir la página', 'Verificá tu conexión e intentá nuevamente.'))
+      .finally(() => this.cargando = false);
   }
 
   // ==========================================

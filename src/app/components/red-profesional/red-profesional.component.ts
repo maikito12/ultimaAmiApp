@@ -4,7 +4,7 @@ import { ConversacionProfesional, MensajeProfesional, ArchivoMensajeProfesional 
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, HostListener } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Subject, of, forkJoin, timer, Observable } from 'rxjs';
+import { Subject, of, forkJoin, timer, Observable, merge } from 'rxjs';
 import { catchError, switchMap, takeUntil, finalize, map, debounceTime } from 'rxjs/operators';
 import { RedProfesionalService } from '../../services/red-profesional.service';
 import { PerfilRedProfesional, ProfesionalRed, ConexionProfesional, BloqueoProfesional } from '../../models/red-profesional.models';
@@ -45,6 +45,7 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   private readonly destruir$ = new Subject<void>();
   private readonly nickname$ = new Subject<string>();
   private readonly buscar$ = new Subject<{ texto: string; pagina: number }>();
+  private readonly actualizarChat$ = new Subject<void>();
   private readonly recargar$ = new Subject<void>();
   constructor(private readonly chat: ChatProfesionalService, private readonly signalr: SignalrService, private readonly notificaciones: RedProfesionalNotificacionesService, private readonly red: RedProfesionalService, private readonly alerta: AlertaService, private readonly dialogo: DialogoService) {}
 
@@ -122,11 +123,14 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
     this.signalr.redProfesionalActualizada$.pipe(debounceTime(150), takeUntil(this.destruir$)).subscribe(() => {
       if (!this.perfil) return;
       this.recargar$.next();
-      this.refrescarChat();
       if (this.pestana === 'explorar' && this.busqueda.trim().length >= 2) this.buscar(this.pagina);
     });
     this.notificaciones.mensajesSinLeer$.pipe(takeUntil(this.destruir$)).subscribe(n => this.sinLeer = n);
-    this.signalr.chatProfesionalActualizado$.pipe(debounceTime(150), takeUntil(this.destruir$)).subscribe(() => this.refrescarChat());
+    // Una reconexión emite ambos eventos. El eco de un envío local también
+    // puede llegar junto a la respuesta HTTP. Agrupar la ráfaga en una lectura.
+    merge(this.signalr.chatProfesionalActualizado$, this.signalr.redProfesionalActualizada$, this.actualizarChat$)
+      .pipe(debounceTime(150), takeUntil(this.destruir$))
+      .subscribe(() => this.refrescarChat());
     this.cargar();
   }
   ngOnDestroy(): void { this.detenerEscritura(); this.escritores.forEach(t => clearTimeout(t)); this.escritores.clear(); this.destruir$.next(); this.destruir$.complete(); this.limpiarAdjuntos(); this.cerrarVista(); }
@@ -161,7 +165,7 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   ejecutar(accion: Observable<unknown>, mensaje: string): void {
     if (this.operando) return;
     this.operando = true; this.error = '';
-    accion.pipe(takeUntil(this.destruir$), finalize(() => this.operando = false)).subscribe({ next: () => { this.alerta.success(mensaje); this.recargarListas(); this.refrescarChat(); if (this.pestana === 'explorar') this.buscar(this.pagina); }, error: e => this.alerta.error('No pudimos completar la operación', this.mensajeError(e)) });
+    accion.pipe(takeUntil(this.destruir$), finalize(() => this.operando = false)).subscribe({ next: () => { this.alerta.success(mensaje); this.recargarListas(); this.actualizarChat$.next(); if (this.pestana === 'explorar') this.buscar(this.pagina); }, error: e => this.alerta.error('No pudimos completar la operación', this.mensajeError(e)) });
   }
   enviar(p: ProfesionalRed): void { this.ejecutar(this.red.enviarSolicitud(p.profesionalId), 'Solicitud procesada.'); }
   aceptar(id: string): void { this.ejecutar(this.red.aceptarSolicitud(id), 'Conexión aceptada.'); }
@@ -199,8 +203,11 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   private intento: { conversacionId: string; contenido: string; clienteMensajeId: string; archivos: File[] } | null = null;
   private leyendo = false;
   @ViewChild('historialChat') historialChat?: ElementRef<HTMLDivElement>;
+  porId(_indice: number, item: { id: string }): string { return item.id; }
+
   get chatsFiltrados(): ConversacionProfesional[] {
     const q = this.filtroChat.trim().toLowerCase();
+    if (!q) return this.conversaciones;
     return this.conversaciones.filter(c => `${c.profesional.nombrePublico || ''} ${c.profesional.nickname || ''}`.toLowerCase().includes(q));
   }
   seleccionarPestana(p: Pestaña): void {
@@ -210,7 +217,7 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
     if (p === 'mensajes') this.refrescarChat();
   }
   refrescarChat(): void {
-    if (!this.perfil?.nickname) return;
+    if (!this.perfil?.nickname || this.pestana !== 'mensajes') return;
     const v = ++this.versionLista;
     this.cargandoChat = true;
     this.chat.obtenerConversaciones().pipe(takeUntil(this.destruir$)).subscribe({
@@ -272,11 +279,17 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   marcarVisibles(): void {
     const el = this.historialChat?.nativeElement;
     if (!el || !this.activa || this.pestana !== 'mensajes' || document.hidden || !document.hasFocus() || this.leyendo || el.scrollHeight - el.scrollTop - el.clientHeight > 30) return;
-    const ultimo = [...this.mensajes].reverse().find(m => !m.enviadoPorMi && !m.leidoAt);
+    // El scroll puede dispararse muchas veces. No copiar todo el historial.
+    let ultimo: MensajeProfesional | undefined;
+    for (let i = this.mensajes.length - 1; i >= 0; i--) {
+      const mensaje = this.mensajes[i];
+      if (!mensaje.enviadoPorMi && !mensaje.leidoAt) { ultimo = mensaje; break; }
+    }
     if (!ultimo) return;
+    const ultimoId = ultimo.id;
     const id = this.activa.id; this.leyendo = true;
-    this.chat.marcarLeidos(id, ultimo.id).pipe(takeUntil(this.destruir$), finalize(() => this.leyendo = false)).subscribe({
-      next: () => { if (this.activa?.id === id) { const indice = this.mensajes.findIndex(m => m.id === ultimo.id); this.mensajes = this.mensajes.map((m,i) => i <= indice && !m.enviadoPorMi && !m.leidoAt ? {...m, leidoAt: new Date().toISOString()} : m); } this.notificaciones.actualizarChat(); },
+    this.chat.marcarLeidos(id, ultimoId).pipe(takeUntil(this.destruir$), finalize(() => this.leyendo = false)).subscribe({
+      next: () => { if (this.activa?.id === id) { const indice = this.mensajes.findIndex(m => m.id === ultimoId); this.mensajes = this.mensajes.map((m,i) => i <= indice && !m.enviadoPorMi && !m.leidoAt ? {...m, leidoAt: new Date().toISOString()} : m); } this.notificaciones.actualizarChat(); },
       error: () => {}
     });
   }
@@ -358,7 +371,7 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
     this.enviandoChat = true;
     const envio = archivos.length ? this.chat.enviarMensajeConArchivos(id, { contenido, clienteMensajeId, archivos }) : this.chat.enviarMensaje(id, { contenido, clienteMensajeId });
     envio.pipe(takeUntil(this.destruir$), finalize(() => this.enviandoChat = false)).subscribe({
-      next: m => { this.intento = null; if (this.activa?.id === id) { if (!this.mensajes.some(x => x.id === m.id)) this.mensajes = [...this.mensajes, m]; this.borrador = ''; this.limpiarAdjuntos(); requestAnimationFrame(() => { const el = this.historialChat?.nativeElement; if (el) el.scrollTop = el.scrollHeight; }); } this.refrescarChat(); },
+      next: m => { this.intento = null; if (this.activa?.id === id) { if (!this.mensajes.some(x => x.id === m.id)) this.mensajes = [...this.mensajes, m]; this.borrador = ''; this.limpiarAdjuntos(); requestAnimationFrame(() => { const el = this.historialChat?.nativeElement; if (el) el.scrollTop = el.scrollHeight; }); } this.actualizarChat$.next(); },
       error: e => this.alerta.error('No pudimos enviar el mensaje', this.mensajeError(e))
     });
   }

@@ -1,3 +1,6 @@
+import { DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, forkJoin, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
 import {
 
 
@@ -2354,65 +2357,65 @@ trackById(
     }
   }
 
+  private readonly destruccion = inject(DestroyRef);
+
   iniciarConsultorios(): void {
     try { this.modalConsultorioOmitido = sessionStorage.getItem(this.claveModalConsultorio) === '1'; } catch {}
-    if (this.tienePerfilProfesional) this.consultarMiOcupacion();
-    this.configuracionOrganizacionService.obtenerSucursales().subscribe({
-      next: sucursales => {
-        this.sucursalesConsultorios = sucursales;
-        if (!sucursales.length) { this.consultoriosVerificados = true; return; }
-        this.sucursalConsultorioId = sucursales[0].id;
-        // Revisar TODAS las sucursales antes de ofrecer un consultorio.
-        let pendientes = sucursales.length;
-        let hayActivos = false;
-        let hayDisponibles = false;
-        sucursales.forEach(sucursal => {
-          this.consultoriosService.obtenerPorSucursal(sucursal.id).subscribe({
-            next: lista => {
-              if (lista.some(c => c.activo)) hayActivos = true;
-              if (lista.some(c => c.activo && !c.ocupado)) hayDisponibles = true;
-              if (sucursal.id === this.sucursalConsultorioId) {
-                this.consultorios = lista;
-                this.cargandoConsultorios = false;
-              }
-              if (--pendientes === 0) {
-                this.hayConsultoriosActivos = hayActivos;
-                this.hayConsultoriosDisponiblesGlobal = hayDisponibles;
-                this.consultoriosVerificados = true;
-                if (!this.consultoriosDisponibles.length && hayDisponibles) {
-                  const primera = sucursales.find(s => s.id !== this.sucursalConsultorioId);
-                  if (primera) this.buscarSucursalDisponible(sucursales);
-                }
-                this.evaluarModalAutomatico();
-              }
-            },
-            error: () => {
-              // No abrir automáticamente si alguna sucursal no pudo verificarse.
-              this.errorConsultorios = 'No pudimos verificar todos los consultorios.';
-              if (--pendientes === 0) {
-                this.hayConsultoriosActivos = hayActivos;
-                this.consultoriosVerificados = false;
-              }
-            }
-          });
-        });
-      },
-      error: () => { this.errorConsultorios = 'No pudimos obtener las sucursales.'; }
-    });
-  }
 
-  private buscarSucursalDisponible(sucursales: Sucursal[]): void {
-    // Se prioriza la sucursal con consultorios disponibles.
-    for (const sucursal of sucursales) {
-      this.consultoriosService.obtenerPorSucursal(sucursal.id).subscribe({
-        next: lista => {
-          if (this.modalConsultorioAbierto && !this.consultoriosDisponibles.length && lista.some(c => c.activo && !c.ocupado)) {
-            this.sucursalConsultorioId = sucursal.id;
-            this.consultorios = lista;
+    const ocupacion$ = this.tienePerfilProfesional
+      ? this.consultoriosService.obtenerMiOcupacion().pipe(
+          catchError(error => {
+            this.errorConsultorios = this.obtenerMensajeError(error, 'No pudimos consultar tu ocupación actual.');
+            return of(undefined);
+          })
+        )
+      : of(null);
+
+    // Conservar el orden original al elegir la primera sucursal libre,
+    // independientemente del orden en que terminen las respuestas.
+    const sucursales$ = this.configuracionOrganizacionService.obtenerSucursales().pipe(
+      switchMap(sucursales => from(sucursales).pipe(
+        mergeMap(sucursal => this.consultoriosService.obtenerPorSucursal(sucursal.id).pipe(
+          map(lista => ({ id: sucursal.id, lista })),
+          catchError(() => of({ id: sucursal.id, lista: null }))
+        ), 4),
+        toArray(),
+        map(filas => ({ sucursales, porId: new Map(filas.map(f => [f.id, f.lista])) }))
+      )),
+      catchError(() => of(null))
+    );
+
+    forkJoin({ ocupacion: ocupacion$, datos: sucursales$ })
+      .pipe(takeUntilDestroyed(this.destruccion))
+      .subscribe(({ ocupacion, datos }) => {
+        this.ocupacionConsultada = ocupacion !== undefined;
+        this.miOcupacion = ocupacion?.activa ? ocupacion : null;
+        if (this.miOcupacion) this.modalConsultorioAbierto = false;
+
+        if (!datos) {
+          this.errorConsultorios = 'No pudimos obtener las sucursales.';
+          if (this.miOcupacion) {
+            this.sucursalConsultorioId = this.miOcupacion.sucursalId;
+            this.cargarConsultorios();
           }
+          return;
         }
+        const { sucursales, porId } = datos;
+        this.sucursalesConsultorios = sucursales;
+        this.consultoriosVerificados = sucursales.every(s => porId.get(s.id) != null);
+        this.hayConsultoriosActivos = sucursales.some(s => porId.get(s.id)?.some(c => c.activo));
+        const disponible = sucursales.find(s => porId.get(s.id)?.some(c => c.activo && !c.ocupado));
+        this.hayConsultoriosDisponiblesGlobal = !!disponible;
+        if (!this.consultoriosVerificados) {
+          this.errorConsultorios = 'No pudimos verificar todos los consultorios.';
+        }
+        this.evaluarModalAutomatico();
+        const inicial = this.modalConsultorioAbierto ? disponible : sucursales[0];
+        this.sucursalConsultorioId = this.miOcupacion?.sucursalId ?? inicial?.id ?? '';
+        this.consultorios = porId.get(this.sucursalConsultorioId) ?? [];
+        this.cargandoConsultorios = false;
+        if (this.miOcupacion && !porId.has(this.sucursalConsultorioId)) this.cargarConsultorios();
       });
-    }
   }
 
   cargarConsultorios(): void {
@@ -2431,23 +2434,6 @@ trackById(
         if (generacion !== this.consultaGeneracion) return;
         this.cargandoConsultorios = false;
         this.errorConsultorios = this.obtenerMensajeError(error, 'No pudimos cargar los consultorios.');
-      }
-    });
-  }
-
-  consultarMiOcupacion(): void {
-    this.consultoriosService.obtenerMiOcupacion().subscribe({
-      next: ocupacion => {
-        this.ocupacionConsultada = true;
-        this.miOcupacion = ocupacion?.activa ? ocupacion : null;
-        if (this.miOcupacion) {
-          this.modalConsultorioAbierto = false;
-          this.sucursalConsultorioId = this.miOcupacion.sucursalId;
-          this.cargarConsultorios();
-        } else this.evaluarModalAutomatico();
-      },
-      error: error => {
-        this.errorConsultorios = this.obtenerMensajeError(error, 'No pudimos consultar tu ocupación actual.');
       }
     });
   }
