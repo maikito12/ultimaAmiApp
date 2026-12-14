@@ -1,4 +1,3 @@
-import { HttpClient } from '@angular/common/http';
 
 
 import { Component, OnInit } from '@angular/core';
@@ -22,7 +21,6 @@ import { PlanService } from '../../services/plan-service.service';
 import { AlertaService } from '../../services/alerta.service';
 
 import { DialogoService } from '../../services/dialogo.service';
-import { environmentProduccion } from '../../../environments/environment';
 
 
 
@@ -34,19 +32,6 @@ import { environmentProduccion } from '../../../environments/environment';
 
 
 
-
-/**
- * Contrato a implementar en backend:
- * GET /api/WhatsApp/consumo-mensual
- * Debe devolver solo mensajes realmente ENTREGADOS a destinatarios +54
- * de las WABA autorizadas para la organización, sin duplicados.
- * No utilizar "aceptado por Cloud API" como entrega facturable.
- */
-interface ConsumoWhatsAppMensual {
-  periodo: string; // YYYY-MM
-  utilidadEntregados: number;
-  marketingEntregados: number;
-}
 
 @Component({
 
@@ -189,34 +174,6 @@ export class SuscripcionComponent implements OnInit {
   // cantidadProfesionales en "Cambiar plan" (no se muestran cupos ni paquetes).
   whatsappEstado: WhatsAppEstadoCupo | null = null;
 
-  consumoWhatsApp: ConsumoWhatsAppMensual | null = null;
-  cargandoConsumoWhatsApp = false;
-  mensajeConsumoWhatsApp = 'Todavía no está conectado el reporte de entregas de Meta.';
-
-  // Tarifa de lista de Meta para destinatarios de Argentina (+54),
-  // octubre 2026, expresada en USD, SIN impuestos ni cargos bancarios.
-  // Se actualiza manualmente al cambiar el tarifario oficial.
-  readonly precioUtilidadWhatsAppUsd = 0.0260;
-  readonly precioMarketingWhatsAppUsd = 0.0618;
-
-  get periodoWhatsAppActual(): string {
-    return new Intl.DateTimeFormat('es-AR', {
-      month: 'long', year: 'numeric'
-    }).format(new Date());
-  }
-
-  get totalMensajesWhatsApp(): number {
-    if (!this.consumoWhatsApp) return 0;
-    return this.consumoWhatsApp.utilidadEntregados +
-      this.consumoWhatsApp.marketingEntregados;
-  }
-
-  get costoWhatsAppEstimadoUsd(): number {
-    if (!this.consumoWhatsApp) return 0;
-    return this.consumoWhatsApp.utilidadEntregados * this.precioUtilidadWhatsAppUsd +
-      this.consumoWhatsApp.marketingEntregados * this.precioMarketingWhatsAppUsd;
-  }
-
   // ==========================================
 
   // CONSTRUCTOR
@@ -231,8 +188,7 @@ export class SuscripcionComponent implements OnInit {
 
     private alertaService: AlertaService,
 
-    private dialogoService: DialogoService,
-    private http: HttpClient
+    private dialogoService: DialogoService
 
   ) {}
 
@@ -255,6 +211,7 @@ export class SuscripcionComponent implements OnInit {
   // ==========================================
 
   cargarSuscripcion(): void {
+    this.whatsappEstado = null;
     ++this.pagosRequestId;
     this.pagosSuscripcion = [];
     this.cargandoPagosSuscripcion = false;
@@ -1178,48 +1135,21 @@ async reactivarSuscripcion():
 }
 
   // ==========================================
-  // WHATSAPP: CARGA DE CONSUMO REAL DEL MES
-  // ==========================================
-
+  // El consumo se consulta en Meta. Solo se necesita el respaldo
+  // para cambiar de plan si la suscripción no informa la cantidad.
   cargarWhatsApp(): void {
-    // Esta consulta heredada sirve solamente para respaldar el conteo de
-    // profesionales de Cambiar plan hasta ampliar /suscripciones/actual.
+    const actual = this.suscripcion as (Suscripcion & {
+      cantidadProfesionalesContratados?: number;
+    }) | null;
+    if (!actual || [actual.cantidadProfesionales, actual.cantidadProfesionalesContratados]
+        .some(n => typeof n === 'number' && Number.isInteger(n) && n > 0)) return;
+
     this.suscripcionService.obtenerEstadoWhatsApp().subscribe({
-      next: (respuesta) => { this.whatsappEstado = respuesta; },
-      error: () => { this.whatsappEstado = null; }
-    });
-    this.cargarConsumoWhatsApp();
-  }
-
-  cargarConsumoWhatsApp(): void {
-    if (this.cargandoConsumoWhatsApp) return;
-    this.cargandoConsumoWhatsApp = true;
-
-    // La ruta está reservada para el backend. Si aún no existe, la
-    // pantalla muestra un estado vacío, NUNCA estadísticas inventadas.
-    this.http.get<ConsumoWhatsAppMensual>(
-      `${environmentProduccion.apiUrl}/WhatsApp/consumo-mensual`
-    ).subscribe({
-      next: (respuesta) => {
-        const mesActual = new Date();
-        const periodoActual = `${mesActual.getFullYear()}-${String(mesActual.getMonth() + 1).padStart(2, '0')}`;
-        const valido = respuesta?.periodo === periodoActual &&
-          Number.isSafeInteger(respuesta?.utilidadEntregados) &&
-          Number.isSafeInteger(respuesta?.marketingEntregados) &&
-          respuesta.utilidadEntregados >= 0 &&
-          respuesta.marketingEntregados >= 0;
-        this.consumoWhatsApp = valido ? respuesta : null;
-        this.mensajeConsumoWhatsApp = valido
-          ? ''
-          : 'El reporte recibido no corresponde al mes actual o está incompleto.';
-        this.cargandoConsumoWhatsApp = false;
+      next: respuesta => {
+        if (this.suscripcion === actual) this.whatsappEstado = respuesta;
       },
-      error: (err: any) => {
-        this.consumoWhatsApp = null;
-        this.cargandoConsumoWhatsApp = false;
-        this.mensajeConsumoWhatsApp = err?.status === 404
-          ? 'El reporte de consumo aún no está disponible. Falta conectar las entregas de Meta al backend.'
-          : 'No pudimos consultar el consumo mensual. Reintentá desde Actualizar.';
+      error: () => {
+        if (this.suscripcion === actual) this.whatsappEstado = null;
       }
     });
   }

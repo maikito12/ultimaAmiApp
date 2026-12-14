@@ -1,3 +1,4 @@
+import { Observable, shareReplay } from 'rxjs';
 import { Component, OnInit } from '@angular/core';
 import { ProfesionalMotivosComponent } from '../profesional-motivos/profesional-motivos.component';
 
@@ -1053,7 +1054,7 @@ private cargarContextoPerfil(): void {
         }
 
         // Profesional o Admin + Profesional.
-        this.inicializarPerfil();
+        this.inicializarPerfil(!!organizacionActual.esActual);
 
       },
 
@@ -1418,7 +1419,7 @@ private cargarProfesionalOrganizacion(): void {
 
 
 
-  private inicializarPerfil(): void {
+  private inicializarPerfil(contextoConfirmado = false): void {
 
 
 
@@ -1450,21 +1451,9 @@ private cargarProfesionalOrganizacion(): void {
 
 
 
-  // Primero cargamos la relación
-
-
-
-  // profesional-organización.
-
-
-
-  this.cargarProfesionalOrganizacion();
-
-
-
-  // Después cargamos el estado del wizard.
-
-
+  // En la entrada normal ya tenemos la relación activa. Tras una
+  // conversión o si falta la marca de organización actual, volver a leerla.
+  if (!contextoConfirmado) this.cargarProfesionalOrganizacion();
 
   this.cargarEstadoConfiguracion();
 
@@ -1922,29 +1911,17 @@ cargarDatosResumen(): void {
 
 
 
-  // Carga especialidades seleccionadas
+  // Compartir solo dentro de esta carga. Una edición posterior vuelve
+  // a consultar los datos, sin conservar información entre organizaciones.
+  const id = this.profesionalOrganizacionId;
+  const sedes = this.configuracionService.obtenerSucursales()
+    .pipe(shareReplay({ bufferSize: 1, refCount: true }));
+  const seleccion = this.profesionalService.obtenerProfesionalEspecialidades(id)
+    .pipe(shareReplay({ bufferSize: 1, refCount: true }));
 
-
-
-  this.cargarEspecialidades();
-
-
-
-  // Carga sucursales seleccionadas
-
-
-
-  this.cargarSucursales();
-
-
-
-  // Carga horarios y datos relacionados
-
-
-
-  this.cargarHorarios();
-
-
+  this.cargarEspecialidades(seleccion);
+  this.cargarSucursales(sedes);
+  this.cargarHorarios(sedes, seleccion);
 
  // Obras sociales
 
@@ -3221,7 +3198,8 @@ actualizarReservaOnline(): void {
 
 
 
-  cargarEspecialidades(): void {
+  cargarEspecialidades(seleccion?: Observable<ProfesionalEspecialidad[]>): void {
+    const id = this.profesionalOrganizacionId;
 
 
 
@@ -3313,7 +3291,8 @@ actualizarReservaOnline(): void {
 
 
 
-          this.cargarEspecialidadesProfesional();
+          if (id !== this.profesionalOrganizacionId) { this.cargandoEspecialidades = false; return; }
+          this.cargarEspecialidadesProfesional(seleccion);
 
 
 
@@ -3389,7 +3368,7 @@ actualizarReservaOnline(): void {
 
 
 
-  private cargarEspecialidadesProfesional(): void {
+  private cargarEspecialidadesProfesional(seleccion?: Observable<ProfesionalEspecialidad[]>): void {
 
 
 
@@ -3409,19 +3388,7 @@ actualizarReservaOnline(): void {
 
 
 
-    this.profesionalService
-
-
-
-      .obtenerProfesionalEspecialidades(
-
-
-
-        this.profesionalOrganizacionId
-
-
-
-      )
+    (seleccion ?? this.profesionalService.obtenerProfesionalEspecialidades(this.profesionalOrganizacionId))
 
 
 
@@ -4577,7 +4544,7 @@ cambiarDuracion(
 
 
 
-cargarSucursales(): void {
+cargarSucursales(sedes?: Observable<Sucursal[]>): void {
 
 
 
@@ -4621,11 +4588,7 @@ cargarSucursales(): void {
 
 
 
-  this.configuracionService
-
-
-
-    .obtenerSucursales()
+  (sedes ?? this.configuracionService.obtenerSucursales())
 
 
 
@@ -5433,7 +5396,7 @@ guardarPasoAnticipacion(): void {
 
 // =====================================================
 
-cargarHorarios(): void {
+cargarHorarios(sedes?: Observable<Sucursal[]>, seleccion?: Observable<ProfesionalEspecialidad[]>): void {
 
 
 
@@ -5489,11 +5452,7 @@ cargarHorarios(): void {
 
 
 
-this.configuracionService
-
-
-
-  .obtenerSucursales()
+(sedes ?? this.configuracionService.obtenerSucursales())
 
 
 
@@ -5573,19 +5532,7 @@ this.configuracionService
 
 
 
-  this.profesionalService
-
-
-
-    .obtenerProfesionalEspecialidades(
-
-
-
-      this.profesionalOrganizacionId
-
-
-
-    )
+  (seleccion ?? this.profesionalService.obtenerProfesionalEspecialidades(this.profesionalOrganizacionId))
 
 
 

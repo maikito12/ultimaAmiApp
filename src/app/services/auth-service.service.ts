@@ -3,12 +3,15 @@ import { Injectable } from '@angular/core';
 
 import {
   HttpClient,
+  HttpErrorResponse,
   HttpContext,
   HttpContextToken
 } from '@angular/common/http';
 
 import {
   Observable,
+  catchError,
+  throwError,
   tap,
   defer,
   from,
@@ -437,6 +440,19 @@ export class AuthService {
                   organizacionId
                 },
                 this.opciones()
+              ).pipe(
+                catchError((error: unknown) => {
+                  // Solo el rechazo de esta renovación invalida la sesión local.
+                  // Limpiar dentro del bloqueo evita otro refresh de las peticiones en espera.
+                  if (error instanceof HttpErrorResponse && error.status === 401 &&
+                      this.getToken() === actual) {
+                    this.limpiarSesion();
+                    if (window.location.pathname !== '/login') {
+                      window.location.replace('/login');
+                    }
+                  }
+                  return throwError(() => error);
+                })
               )
             );
 

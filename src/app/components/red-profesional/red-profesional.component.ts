@@ -137,7 +137,7 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
       .subscribe(() => this.refrescarChat());
     this.cargar();
   }
-  ngOnDestroy(): void { this.detenerEscritura(); this.escritores.forEach(t => clearTimeout(t)); this.escritores.clear(); this.destruir$.next(); this.destruir$.complete(); this.limpiarAdjuntos(); this.cerrarVista(); }
+  ngOnDestroy(): void { ++this.versionHistorial; this.detenerEscritura(); this.escritores.forEach(t => clearTimeout(t)); this.escritores.clear(); this.destruir$.next(); this.destruir$.complete(); this.limpiarAdjuntos(); this.cerrarVista(); }
   cargar(): void {
     this.cargando = true; this.error = '';
     this.red.obtenerMiPerfil().pipe(takeUntil(this.destruir$), finalize(() => this.cargando = false)).subscribe({
@@ -218,6 +218,10 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   hayMasChat = false;
   private versionLista = 0;
   private versionHistorial = 0;
+  private paginaAnteriorEnCurso = false;
+  private actualizandoRecientes = false;
+  private actualizarAlTerminar = false;
+  private anterioresCargados = false;
   private intento: { conversacionId: string; contenido: string; clienteMensajeId: string; archivos: File[] } | null = null;
   private leyendo = false;
   @ViewChild('historialChat') historialChat?: ElementRef<HTMLDivElement>;
@@ -269,18 +273,43 @@ export class RedProfesionalComponent implements OnInit, OnDestroy {
   cerrarChat(): void { if (this.enviandoChat) return; this.detenerEscritura(); ++this.versionHistorial; this.limpiarAdjuntos(); this.cerrarVista(); this.intento = null; this.activa = null; this.mensajes = []; this.cargandoHistorial = false; }
   cargarHistorial(anteriores = false, inicial = false): void {
     if (!this.activa || (anteriores && (this.cargandoHistorial || !this.cursorChat))) return;
+    // Una notificación no debe invalidar una página anterior solicitada por el usuario.
+    if (inicial) {
+      this.actualizarAlTerminar = false;
+      this.anterioresCargados = false;
+    } else if (this.paginaAnteriorEnCurso) {
+      if (!anteriores) this.actualizarAlTerminar = true;
+      return;
+    }
+    // Si el aviso llegó primero, la acción del usuario tiene prioridad.
+    // La lectura de recientes se repetirá después de integrar la página.
+    if (anteriores && this.actualizandoRecientes) this.actualizarAlTerminar = true;
+    this.paginaAnteriorEnCurso = anteriores;
+    this.actualizandoRecientes = !inicial && !anteriores && this.mensajes.length > 0;
     const id = this.activa.id, v = ++this.versionHistorial;
     const el = this.historialChat?.nativeElement;
     const altura = el?.scrollHeight || 0, posicion = el?.scrollTop || 0;
     const abajo = !el || altura - posicion - el.clientHeight < 100;
-    this.cargandoHistorial = true;
-    this.chat.obtenerMensajes(id, anteriores ? this.cursorChat : null).pipe(takeUntil(this.destruir$)).subscribe({
+    this.cargandoHistorial = !this.actualizandoRecientes;
+    this.chat.obtenerMensajes(id, anteriores ? this.cursorChat : null).pipe(
+      finalize(() => {
+        if (v !== this.versionHistorial || this.activa?.id !== id) return;
+        this.paginaAnteriorEnCurso = false;
+        this.actualizandoRecientes = false;
+        if (this.actualizarAlTerminar && this.pestana === 'mensajes') {
+          this.actualizarAlTerminar = false;
+          this.cargarHistorial();
+        }
+      }),
+      takeUntil(this.destruir$)
+    ).subscribe({
       next: r => {
         if (v !== this.versionHistorial || this.activa?.id !== id) return;
         const mapa = new Map(this.mensajes.map(m => [m.id, m]));
         r.mensajes.forEach(m => mapa.set(m.id, m));
         this.mensajes = Array.from(mapa.values()).sort((a,b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-        if (anteriores || inicial || !this.cursorChat) { this.cursorChat = r.antesDeMensajeId; this.hayMasChat = r.hayMas; }
+        if (anteriores) this.anterioresCargados = true;
+        if (anteriores || inicial || (!this.anterioresCargados && !this.cursorChat)) { this.cursorChat = r.antesDeMensajeId; this.hayMasChat = r.hayMas; }
         this.cargandoHistorial = false;
         requestAnimationFrame(() => {
           if (this.activa?.id !== id || this.pestana !== 'mensajes') return;
