@@ -189,19 +189,24 @@
 
           <div class="turno-hora">
             <strong>{{ turno.hora }}</strong>
+            <small *ngIf="turno.horaFin">hasta {{ turno.horaFin }}</small>
+            <small class="turno-otro-dia" *ngIf="turno.fecha && turno.fecha !== fechaApi">
+              {{ turno.fecha | date:'dd/MM':'UTC' }}
+            </small>
           </div>
 
           <div class="avatar">
-            {{ iniciales(turno.paciente) }}
+            {{ (turno.cantidadTurnos ?? 1) > 1 ? turno.cantidadTurnos : iniciales(turno.paciente) }}
           </div>
 
           <div class="turno-main">
             <div class="turno-topline">
               <strong>{{ turno.paciente }}</strong>
 
-              <span [class]="claseEstado(turno.estado)">
-                {{ turno.estado }}
-              </span>
+              <span class="turno-grupo-pill" *ngIf="(turno.cantidadTurnos ?? 1) > 1; else estadoIndividual">Multiturno</span>
+              <ng-template #estadoIndividual>
+                <span [class]="claseEstado(turno.estado)">{{ turno.estado }}</span>
+              </ng-template>
             </div>
 
             <div class="turno-meta">
@@ -226,9 +231,9 @@
 
           <a
             class="turno-open"
-            [routerLink]="['/dashboard/turnos', turno.id]"
-            [queryParams]="{ fecha: fechaApi }"
-            aria-label="Abrir turno">
+            [routerLink]="(turno.cantidadTurnos ?? 1) > 1 ? ['/dashboard/turnos'] : ['/dashboard/turnos', turno.id]"
+            [queryParams]="{ fecha: turno.fecha || fechaApi }"
+            [attr.aria-label]="(turno.cantidadTurnos ?? 1) > 1 ? 'Ver multiturno en la agenda' : 'Abrir turno'">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="m9 18 6-6-6-6"></path>
             </svg>
@@ -246,7 +251,7 @@
           </div>
 
           <strong>No hay próximos turnos</strong>
-          <span>La agenda está libre por ahora.</span>
+          <span>No encontramos turnos vigentes para mostrar.</span>
         </div>
       </ng-template>
     </section>

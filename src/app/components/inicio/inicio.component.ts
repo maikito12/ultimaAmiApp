@@ -1705,7 +1705,7 @@ export class InicioComponent
 
 
 
-    return this.proximosTurnos;
+    return this.proximosTurnos.slice(0, 5);
 
 
 

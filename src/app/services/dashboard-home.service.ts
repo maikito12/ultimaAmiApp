@@ -18,6 +18,7 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
+
 export type RolInicio =
   | 'ADMIN'
   | 'PROFESIONAL'
@@ -41,6 +42,9 @@ export interface DashboardHomeStats {
 
 export interface DashboardHomeTurno {
   id: string;
+  fecha?: string;
+  horaFin?: string;
+  cantidadTurnos?: number;
   hora: string;
   paciente: string;
   profesional: string;

@@ -1727,3 +1727,26 @@
 .consultorios-ver-todos { display:block; width:100%; padding:11px; margin-top:8px; border:0; background:transparent; color:var(--primary); font-weight:700; cursor:pointer; }
 
 @media (max-width:850px) { .inicio-header { flex-wrap:wrap; } .header-actions { flex-wrap:wrap; } .consultorio-compacto { flex-wrap:wrap; } }
+
+/* Próximos turnos: rango, fecha opcional y etiqueta del grupo. */
+.turno-hora small {
+  display: block;
+  color: var(--muted, #536a64);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.turno-hora .turno-otro-dia { font-weight: 700; }
+.turno-grupo-pill {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #e8f0ec;
+  color: #17483d;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .agenda-panel .turno-row { grid-template-columns: 52px 30px minmax(0, 1fr) 28px; }
+  .agenda-panel .turno-open { display: grid; width: 28px; height: 28px; }
+}
