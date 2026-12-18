@@ -2,8 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { finalize } from 'rxjs';
-import { DisponibilidadDiaPublica, ReservaPublicaService } from '../../services/reserva-publica.service';
-import { ContextoReagendamiento, ReagendamientoPublicoService, ResultadoReagendamiento } from '../../services/reagendamiento-publcio.service';
+import { ContextoReagendamiento, DisponibilidadDiaReagendamiento, ReagendamientoPublicoService, ResultadoReagendamiento } from '../../services/reagendamiento-publcio.service';
 
 
 interface DiaCalendario {
@@ -35,7 +34,7 @@ export class ReagendarComponent implements OnInit {
   mes = new Date().getMonth();
   anio = new Date().getFullYear();
   dias: DiaCalendario[] = [];
-  disponibilidad: Record<string, DisponibilidadDiaPublica> = {};
+  disponibilidad: Record<string, DisponibilidadDiaReagendamiento> = {};
   readonly diasSemana = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   readonly meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
     'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -43,12 +42,11 @@ export class ReagendarComponent implements OnInit {
 
   constructor(
     private readonly route: ActivatedRoute,
-    private readonly reagendamiento: ReagendamientoPublicoService,
-    private readonly reservas: ReservaPublicaService
+    private readonly reagendamiento: ReagendamientoPublicoService
   ) {}
 
   ngOnInit(): void {
-    this.token = this.route.snapshot.queryParamMap.get('token') || '';
+    this.token = this.route.snapshot.queryParamMap.get('token') || this.route.snapshot.paramMap.get('token') || '';
     if (!this.token) {
       this.cargando = false;
       this.error = 'El enlace de reagendamiento no es válido.';
@@ -69,23 +67,30 @@ export class ReagendarComponent implements OnInit {
   }
 
   get nombreMes(): string { return `${this.meses[this.mes]} de ${this.anio}`; }
+  get esVirtual(): boolean {
+    const modalidad = this.contexto?.modalidad;
+    return modalidad === 1 || modalidad === 'Virtual';
+  }
+
   get horarios(): string[] {
     if (!this.fechaSeleccionada) return [];
-    const horarios = this.disponibilidad[this.fechaSeleccionada]?.horarios || [];
-    const ahora = new Date();
-    const localHoy = this.formatearFecha(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
-    if (this.fechaSeleccionada !== localHoy) return horarios;
-    return horarios.filter(h => {
-      const [hh, mm] = h.split(':').map(Number);
-      return hh * 60 + mm > ahora.getHours() * 60 + ahora.getMinutes();
-    });
+    return this.disponibilidad[this.fechaSeleccionada]?.horarios ?? [];
+  }
+
+  cupos(hora: string): number | null {
+    const cantidad = this.disponibilidad[this.fechaSeleccionada]?.cuposPorHorario?.[hora];
+    return typeof cantidad === 'number' && cantidad > 0 ? cantidad : null;
+  }
+
+  get mostrarCupos(): boolean {
+    return !this.esVirtual && !!this.contexto?.profesionalMotivoConsultaId;
   }
   get puedeVolver(): boolean {
     return new Date(this.anio, this.mes, 1).getTime() > this.hoyMes.getTime();
   }
 
   cambiarMes(diferencia: number): void {
-    if (this.cargandoDisponibilidad || (diferencia < 0 && !this.puedeVolver)) return;
+    if (this.guardando || this.cargandoDisponibilidad || (diferencia < 0 && !this.puedeVolver)) return;
     const nuevo = new Date(this.anio, this.mes + diferencia, 1);
     this.anio = nuevo.getFullYear();
     this.mes = nuevo.getMonth();
@@ -95,21 +100,30 @@ export class ReagendarComponent implements OnInit {
   }
 
   elegirDia(dia: DiaCalendario): void {
-    if (!dia.actual || !dia.habilitado) return;
+    if (this.guardando || this.cargandoDisponibilidad || !dia.actual || !dia.habilitado) return;
     this.fechaSeleccionada = dia.fecha;
     this.horaSeleccionada = '';
   }
 
-  elegirHora(hora: string): void { this.horaSeleccionada = hora; }
+  elegirHora(hora: string): void {
+    if (this.guardando || this.cargandoDisponibilidad || !this.horarios.includes(hora)) return;
+    this.horaSeleccionada = hora;
+  }
 
   confirmar(): void {
-    if (!this.contexto || !this.fechaSeleccionada || !this.horaSeleccionada || this.guardando) return;
+    if (!this.contexto || !this.fechaSeleccionada || !this.horaSeleccionada ||
+        this.guardando || this.cargandoDisponibilidad || !this.horarios.includes(this.horaSeleccionada)) return;
     this.guardando = true;
     this.error = '';
     this.reagendamiento.confirmar(this.token, this.fechaSeleccionada, this.horaSeleccionada)
       .pipe(finalize(() => this.guardando = false))
       .subscribe({
         next: res => {
+          if (!res.ok) {
+            this.error = res.message || 'No pudimos cambiar el turno.';
+            this.cargarDisponibilidad();
+            return;
+          }
           this.resultado = res;
           // El mismo turno se actualizó; no se crea una segunda reserva.
         },
@@ -122,31 +136,33 @@ export class ReagendarComponent implements OnInit {
   }
 
   cargarDisponibilidad(): void {
-    const c = this.contexto;
-    if (!c) return;
+    if (!this.contexto || this.cargandoDisponibilidad || this.resultado) return;
     this.errorDisponibilidad = '';
     this.cargandoDisponibilidad = true;
-    this.reservas.obtenerDisponibilidad(
-      c.organizacionSlug,
-      c.profesionalOrganizacionId,
-      c.profesionalEspecialidadId,
-      c.sucursalId,
-      this.anio,
-      this.mes + 1
-    ).pipe(finalize(() => this.cargandoDisponibilidad = false)).subscribe({
-      next: mes => {
-        this.disponibilidad = Object.fromEntries(mes.dias.map(d => [d.fecha, d]));
-        this.construirCalendario();
-        if (this.fechaSeleccionada && !this.horarios.includes(this.horaSeleccionada)) {
-          this.horaSeleccionada = '';
+    this.disponibilidad = {};
+    this.horaSeleccionada = '';
+    this.construirCalendario();
+
+    // Esta consulta valida el token, conserva modalidad, motivo y duración
+    // y excluye de la ocupación el turno que se está moviendo.
+    this.reagendamiento.disponibilidad(this.token, this.anio, this.mes + 1)
+      .pipe(finalize(() => this.cargandoDisponibilidad = false))
+      .subscribe({
+        next: mes => {
+          this.disponibilidad = Object.fromEntries(mes.dias.map(d => [d.fecha, d]));
+          this.construirCalendario();
+          if (this.fechaSeleccionada && !this.dias.some(d =>
+            d.fecha === this.fechaSeleccionada && d.habilitado)) {
+            this.fechaSeleccionada = '';
+          }
+        },
+        error: err => {
+          this.errorDisponibilidad = this.mensajeError(err, 'No pudimos cargar los horarios disponibles. Intentá nuevamente.');
+          this.fechaSeleccionada = '';
+          this.disponibilidad = {};
+          this.construirCalendario();
         }
-      },
-      error: () => {
-        this.errorDisponibilidad = 'No pudimos cargar los horarios disponibles. Intentá nuevamente.';
-        this.disponibilidad = {};
-        this.construirCalendario();
-      }
-    });
+      });
   }
 
   private construirCalendario(): void {
@@ -158,17 +174,13 @@ export class ReagendarComponent implements OnInit {
     for (let dia = 1; dia <= cantidad; dia++) {
       const fecha = this.formatearFecha(this.anio, this.mes, dia);
       const info = this.disponibilidad[fecha];
-      const hoy = new Date();
-      const fechaHoy = this.formatearFecha(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-      const horas = info?.horarios || [];
-      const horasValidas = fecha === fechaHoy ? horas.filter(h => {
-        const [hh, mm] = h.split(':').map(Number);
-        return hh * 60 + mm > hoy.getHours() * 60 + hoy.getMinutes();
-      }) : horas;
+      // El backend ya aplica fecha, anticipación mínima y zona horaria
+      // de la organización: no volver a filtrar con el reloj del paciente.
+      const horas = info?.horarios ?? [];
       celdas.push({
         fecha, numero: dia, actual: true,
-        habilitado: fecha >= fechaHoy && !info?.fueraDeRango && horasValidas.length > 0,
-        cantidad: horasValidas.length
+        habilitado: !!info && !info.fueraDeRango && horas.length > 0,
+        cantidad: horas.length
       });
     }
     this.dias = celdas;

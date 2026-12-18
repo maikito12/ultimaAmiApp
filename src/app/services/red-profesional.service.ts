@@ -6,6 +6,7 @@ import { PerfilRedProfesional, ActualizarPerfilRedPayload, ProfesionalRed, Conex
 import { environmentProduccion } from '../../environments/environment';
 
 
+
 @Injectable({ providedIn: 'root' })
 export class RedProfesionalService {
   private readonly api = `${environmentProduccion.apiUrl}/red-profesional`;

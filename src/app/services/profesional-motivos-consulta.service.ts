@@ -9,6 +9,8 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
+export type ModalidadFranja = 0 | 1;
+
 export interface MotivoConsulta {
   id: string;
   profesionalOrganizacionId: string;
@@ -16,6 +18,11 @@ export interface MotivoConsulta {
   nombre: string;
   duracionMinutos: number | null;
   precio: number | null;
+  permitePresencial?: boolean;
+  permiteVirtual?: boolean;
+  duracionVirtualMinutos?: number | null;
+  precioVirtual?: number | null;
+  capacidadesPorSucursal?: Record<string, number>;
   orden: number;
   activo: boolean;
   sucursalIds: string[];
@@ -27,9 +34,16 @@ export interface CrearMotivoConsulta {
   nombre: string;
   duracionMinutos: number | null;
   precio: number | null;
+  permitePresencial?: boolean;
+  permiteVirtual?: boolean;
+  duracionVirtualMinutos?: number | null;
+  precioVirtual?: number | null;
+  capacidadesPorSucursal?: Record<string, number>;
   orden: number;
   // Se admite omitirlo solo para compatibilidad con llamadas antiguas.
   sucursalIds?: string[];
+  // Lista completa de franjas de ambas modalidades. Omitir preserva las existentes.
+  franjas?: GuardarFranjaMotivo[];
 }
 
 export type ActualizarMotivoConsulta = Omit<CrearMotivoConsulta, 'profesionalOrganizacionId'>;
@@ -37,7 +51,8 @@ export type ActualizarMotivoConsulta = Omit<CrearMotivoConsulta, 'profesionalOrg
 // Representa un horario habitual existente del profesional para la especialidad del motivo.
 export interface HorarioDisponibleMotivo {
   horarioAtencionId: string;
-  sucursalId: string;
+  sucursalId: string | null;
+  modalidad: ModalidadFranja | string;
   sucursalNombre: string;
   diaSemana: number;
   horaInicio: string;
@@ -47,6 +62,7 @@ export interface HorarioDisponibleMotivo {
 export interface FranjaMotivo {
   id: string;
   horarioAtencionId: string;
+  modalidad: ModalidadFranja | string;
   horaInicio: string;
   horaFin: string;
   exclusivo: boolean;
@@ -54,6 +70,7 @@ export interface FranjaMotivo {
 
 export interface GuardarFranjaMotivo {
   horarioAtencionId: string;
+  modalidad: ModalidadFranja;
   horaInicio: string;
   horaFin: string;
   exclusivo: boolean;

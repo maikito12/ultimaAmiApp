@@ -15,7 +15,10 @@ import {
   tap,
   defer,
   from,
-  firstValueFrom
+  firstValueFrom,
+  map,
+  of,
+  timeout
 } from 'rxjs';
 
 import {
@@ -23,6 +26,7 @@ import {
   LoginResponse
 } from '../interfaces/auth';
 import { environmentProduccion } from '../../environments/environment';
+
 
 
 
@@ -185,8 +189,61 @@ export class AuthService {
   }
 
   estaAutenticado(): boolean {
+    const token = this.getToken();
+    const payload = this.leerPayloadToken(token);
+    if (!payload || typeof payload.usuarioId !== 'string' || !payload.usuarioId ||
+        typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+      return false;
+    }
 
-    return !!this.getToken();
+    // Un access token vencido puede renovarse solo si tiene una sesión.
+    // Esta comprobación local NO confirma que el servidor acepte el JWT.
+    return payload.exp * 1000 > Date.now() || !!this.getSesionId(token);
+  }
+
+  // El guard espera esta respuesta ANTES de activar una ruta privada.
+  // Se usa el interceptor existente para mantener la renovación de sesión.
+  validarSesionParaNavegar(): Observable<boolean> {
+    return defer(() => {
+      const original = this.getToken();
+
+      if (!original) return of(false);
+
+      if (!this.estaAutenticado()) {
+        if (this.getToken() === original) this.limpiarSesion();
+        return of(false);
+      }
+
+      return this.http.get<{
+        usuarioId: string;
+        organizacionId: string | null;
+      }>(`${this.apiUrl}/me`, {
+        params: { 'ngsw-bypass': 'true' }
+      }).pipe(
+        timeout(12000),
+        map(respuesta => {
+          const actual = this.getToken();
+          if (!actual || !this.mismoContexto(original, actual) ||
+              !this.estaAutenticado()) return false;
+
+          const payload = this.leerPayloadToken(actual);
+          return typeof respuesta?.usuarioId === 'string' &&
+            respuesta.usuarioId.toLowerCase() === payload.usuarioId.toLowerCase() &&
+            (respuesta.organizacionId ?? null) === (payload.organizacionId ?? null);
+        }),
+        catchError((error: unknown) => {
+          const actual = this.getToken();
+          if (error instanceof HttpErrorResponse &&
+              (error.status === 401 || error.status === 403) &&
+              actual && this.mismoContexto(original, actual)) {
+            this.limpiarSesion();
+          }
+          // Si hay una caída de red o del servidor, no abrir el panel.
+          // Conservar las credenciales locales para no cerrar una sesión válida.
+          return of(false);
+        })
+      );
+    });
   }
 
   // =====================================================

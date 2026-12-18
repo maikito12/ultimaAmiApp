@@ -26,7 +26,9 @@
         <div class="resumen">
           <strong>{{ c.profesional }} · {{ c.especialidad }}</strong>
           <p>{{ r.fecha }} · {{ r.horaInicio }}</p>
-          <p>{{ c.sucursal }}</p>
+          <p *ngIf="c.motivoNombre">{{ c.motivoNombre }}</p>
+          <p class="resumen-modalidad">{{ esVirtual ? 'Consulta online' : 'Presencial · ' + c.sucursal }}</p>
+          <p *ngIf="c.duracionTurno > 0">{{ c.duracionTurno }} min</p>
         </div>
         <p class="aviso">{{ r.message }}</p>
         <p class="aviso">La notificación por WhatsApp depende de la aceptación y entrega del proveedor.</p>
@@ -41,20 +43,22 @@
           <small>TURNO ACTUAL</small>
           <strong>{{ c.profesional }} · {{ c.especialidad }}</strong>
           <p>{{ c.fechaActual }} · {{ c.horaActual }}</p>
-          <p>{{ c.sucursal }}</p>
+          <p *ngIf="c.motivoNombre">{{ c.motivoNombre }}</p>
+          <p class="resumen-modalidad">{{ esVirtual ? 'Consulta online' : 'Presencial · ' + c.sucursal }}</p>
+          <p *ngIf="c.duracionTurno > 0">{{ c.duracionTurno }} min</p>
         </div>
 
         <h2>Elegí una nueva fecha</h2>
         <div class="mes-barra">
-          <button type="button" (click)="cambiarMes(-1)" [disabled]="!puedeVolver || cargandoDisponibilidad" aria-label="Mes anterior">‹</button>
+          <button type="button" (click)="cambiarMes(-1)" [disabled]="!puedeVolver || cargandoDisponibilidad || guardando" aria-label="Mes anterior">‹</button>
           <strong>{{ nombreMes }}</strong>
-          <button type="button" (click)="cambiarMes(1)" [disabled]="cargandoDisponibilidad" aria-label="Mes siguiente">›</button>
+          <button type="button" (click)="cambiarMes(1)" [disabled]="cargandoDisponibilidad || guardando" aria-label="Mes siguiente">›</button>
         </div>
         <div class="calendario">
           <div class="semana" *ngFor="let nombre of diasSemana">{{ nombre }}</div>
           <button *ngFor="let dia of dias" type="button" class="dia"
                   [class.vacio]="!dia.actual" [class.elegido]="dia.fecha === fechaSeleccionada"
-                  [disabled]="!dia.habilitado || cargandoDisponibilidad"
+                  [disabled]="!dia.habilitado || cargandoDisponibilidad || guardando"
                   (click)="elegirDia(dia)">
             {{ dia.actual ? dia.numero : '' }}
             <span *ngIf="dia.habilitado" class="punto"></span>
@@ -62,14 +66,20 @@
         </div>
         <p class="aviso" *ngIf="cargandoDisponibilidad">Consultando disponibilidad...</p>
         <p class="error" *ngIf="errorDisponibilidad">{{ errorDisponibilidad }}</p>
-        <button class="texto-boton" type="button" *ngIf="errorDisponibilidad" (click)="cargarDisponibilidad()">Reintentar</button>
+        <button class="texto-boton" type="button" *ngIf="errorDisponibilidad" [disabled]="cargandoDisponibilidad || guardando" (click)="cargarDisponibilidad()">Reintentar</button>
 
-        <ng-container *ngIf="fechaSeleccionada">
+        <ng-container *ngIf="fechaSeleccionada && !cargandoDisponibilidad">
           <h2>Horarios para {{ fechaSeleccionada }}</h2>
           <div class="horarios" *ngIf="horarios.length; else sinHorarios">
             <button *ngFor="let hora of horarios" type="button"
                     [class.elegido]="hora === horaSeleccionada"
-                    (click)="elegirHora(hora)">{{ hora }}</button>
+                    [disabled]="cargandoDisponibilidad || guardando"
+                    (click)="elegirHora(hora)">
+              <span>{{ hora }}</span>
+              <small *ngIf="mostrarCupos && cupos(hora) !== null" class="cupo-hora">
+                {{ cupos(hora) }} {{ cupos(hora) === 1 ? 'cupo' : 'cupos' }}
+              </small>
+            </button>
           </div>
           <ng-template #sinHorarios><p class="aviso">No quedan horarios disponibles para este día.</p></ng-template>
         </ng-container>

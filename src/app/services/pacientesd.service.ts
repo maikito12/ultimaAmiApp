@@ -8,7 +8,6 @@ import {
   PacienteListadoUnificadoFiltro,
   PacientesListadoUnificadoResultado
 } from '../models/paciente-listado-unificado.models';
-
 import { environmentProduccion } from '../../environments/environment';
 
 

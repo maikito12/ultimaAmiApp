@@ -1,4 +1,4 @@
-import { Observable, shareReplay } from 'rxjs';
+import { Observable, shareReplay, firstValueFrom } from 'rxjs';
 import { Component, OnInit } from '@angular/core';
 import { ProfesionalMotivosComponent } from '../profesional-motivos/profesional-motivos.component';
 
@@ -145,6 +145,15 @@ import { AlertaService } from '../../services/alerta.service';
 
 
 export class MiPerfilComponent implements OnInit {
+  resumenAbierto: Record<string, boolean> = {
+    especialidades: false, sucursales: false, horarios: false,
+    sobreturnos: false, reserva: false, obras: false, motivos: false
+  };
+
+  alternarResumen(seccion: string): void {
+    this.resumenAbierto[seccion] = !this.resumenAbierto[seccion];
+  }
+
 
 
 
@@ -578,26 +587,32 @@ diasSemana = [
 
 
 nuevoHorarioProfesional = {
-
-
-
-  profesionalEspecialidadId: '',
-
-
-
+  profesionalEspecialidadIds: [] as string[],
   sucursalId: '',
-
-
-
   horaInicio: '',
-
-
-
   horaFin: ''
-
-
-
 };
+
+toggleEspecialidadHorario(id: string): void {
+  if (this.guardandoHorario) return;
+  const actuales = this.nuevoHorarioProfesional.profesionalEspecialidadIds;
+  this.nuevoHorarioProfesional.profesionalEspecialidadIds = actuales.includes(id)
+    ? actuales.filter(x => x !== id) : [...actuales, id];
+}
+
+get todasEspecialidadesHorarioSeleccionadas(): boolean {
+  const ids = this.nuevoHorarioProfesional.profesionalEspecialidadIds;
+  return this.especialidadesProfesional.length > 0 &&
+    this.especialidadesProfesional.every(e => ids.includes(e.id));
+}
+
+toggleTodasEspecialidadesHorario(): void {
+  if (this.guardandoHorario) return;
+  this.nuevoHorarioProfesional.profesionalEspecialidadIds =
+    this.todasEspecialidadesHorarioSeleccionadas
+      ? [] : this.especialidadesProfesional.map(e => e.id);
+}
+
 
 
 
@@ -2658,6 +2673,102 @@ actualizarReservaOnline(): void {
 
 
 
+  readonly opcionesDescanso = [0, 5, 10, 15];
+  editandoDescanso = false;
+  guardandoDescanso = false;
+  descansoEdicion = 0;
+
+  abrirDescanso(): void {
+    if (this.guardandoDescanso) return;
+    this.descansoEdicion = this.perfil.descansoEntreTurnosMinutos ?? 0;
+    this.editandoDescanso = true;
+  }
+
+  cancelarDescanso(): void {
+    if (!this.guardandoDescanso) this.editandoDescanso = false;
+  }
+
+  guardarDescanso(): void {
+    if (this.guardandoDescanso || this.guardandoAtencionVirtual || !this.editandoDescanso ||
+        !this.opcionesDescanso.includes(this.descansoEdicion)) return;
+    this.guardandoDescanso = true;
+    this.profesionalService.actualizarMiPerfil({
+      nombrePublico: this.perfil.nombrePublico,
+      matricula: this.perfil.matricula,
+      fotoUrl: this.perfil.fotoUrl,
+      descripcion: this.perfil.descripcion,
+      duracionTurnoDefault: this.perfil.duracionTurnoDefault,
+      descansoEntreTurnosMinutos: this.descansoEdicion
+    }).subscribe({
+      next: perfil => {
+        this.perfil = perfil;
+        this.guardandoDescanso = false;
+        this.editandoDescanso = false;
+        this.alertaService.success('Descanso entre turnos', 'Configuración guardada correctamente.');
+      },
+      error: error => {
+        this.guardandoDescanso = false;
+        this.alertaService.error('No pudimos guardar', error?.error?.message ?? 'Intentá nuevamente.');
+      }
+    });
+  }
+
+  editandoAtencionVirtual = false;
+  guardandoAtencionVirtual = false;
+  atencionVirtualEdicion = { habilitada: false, enlace: '' };
+
+  abrirAtencionVirtual(): void {
+    if (this.guardandoAtencionVirtual) return;
+    this.atencionVirtualEdicion = {
+      habilitada: this.perfil.atencionVirtualHabilitada ?? false,
+      enlace: this.perfil.enlaceVideollamada ?? ''
+    };
+    this.editandoAtencionVirtual = true;
+  }
+
+  cancelarAtencionVirtual(): void {
+    if (!this.guardandoAtencionVirtual) this.editandoAtencionVirtual = false;
+  }
+
+  guardarAtencionVirtual(): void {
+    if (this.guardandoAtencionVirtual || this.guardandoDescanso || !this.editandoAtencionVirtual) return;
+    const enlace = this.atencionVirtualEdicion.enlace.trim();
+    if (this.atencionVirtualEdicion.habilitada && !enlace) {
+      this.alertaService.warning('Falta el enlace', 'Configurá un enlace de videollamada HTTPS.');
+      return;
+    }
+    if (enlace) {
+      try {
+        const url = new URL(enlace);
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || enlace.length > 2000) throw new Error();
+      } catch {
+        this.alertaService.warning('Enlace inválido', 'Ingresá una URL HTTPS válida de hasta 2000 caracteres.');
+        return;
+      }
+    }
+    this.guardandoAtencionVirtual = true;
+    this.profesionalService.actualizarMiPerfil({
+      nombrePublico: this.perfil.nombrePublico,
+      matricula: this.perfil.matricula,
+      fotoUrl: this.perfil.fotoUrl,
+      descripcion: this.perfil.descripcion,
+      duracionTurnoDefault: this.perfil.duracionTurnoDefault,
+      atencionVirtualHabilitada: this.atencionVirtualEdicion.habilitada,
+      enlaceVideollamada: enlace
+    }).subscribe({
+      next: perfil => {
+        this.perfil = perfil;
+        this.guardandoAtencionVirtual = false;
+        this.editandoAtencionVirtual = false;
+        this.alertaService.success('Atención virtual', 'Configuración guardada correctamente.');
+      },
+      error: error => {
+        this.guardandoAtencionVirtual = false;
+        this.alertaService.error('No pudimos guardar', error?.error?.message ?? 'Intentá nuevamente.');
+      }
+    });
+  }
+
   guardarPasoPerfil(): void {
 
 
@@ -2882,6 +2993,23 @@ actualizarReservaOnline(): void {
 
 
 
+    const enlaceVirtual = (this.perfil.enlaceVideollamada ?? '').trim();
+    if (this.perfil.atencionVirtualHabilitada && !enlaceVirtual) {
+      this.alertaService.warning('Falta el enlace', 'Configurá un enlace de videollamada HTTPS.');
+      return;
+    }
+    if (enlaceVirtual) {
+      try {
+        const url = new URL(enlaceVirtual);
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || enlaceVirtual.length > 2000) {
+          throw new Error('URL inválida');
+        }
+      } catch {
+        this.alertaService.warning('Enlace inválido', 'Ingresá una URL HTTPS válida de hasta 2000 caracteres.');
+        return;
+      }
+    }
+
     this.guardando = true;
 
 
@@ -2903,6 +3031,9 @@ actualizarReservaOnline(): void {
 
 
       .actualizarMiPerfil({
+        atencionVirtualHabilitada: this.perfil.atencionVirtualHabilitada ?? false,
+        enlaceVideollamada: enlaceVirtual,
+
 
 
 
@@ -6204,713 +6335,103 @@ horariosAperturaSucursal(
 
 
 
-guardarHorarioProfesional(): void {
+async guardarHorarioProfesional(): Promise<void> {
+  if (this.guardandoHorario || this.cargandoHorarios) return;
 
+  const profesionalOrganizacionId = this.profesionalOrganizacionId;
+  const { sucursalId, horaInicio, horaFin } = this.nuevoHorarioProfesional;
+  const ids = [...new Set(this.nuevoHorarioProfesional.profesionalEspecialidadIds)]
+    .filter(id => this.especialidadesProfesional.some(e => e.id === id && e.activo));
+  const dias = this.diasSemana.filter(d => d.seleccionado);
 
-
-  if (this.guardandoHorario) {
-
-
-
+  if (!profesionalOrganizacionId) {
+    this.mostrarError('No pudimos identificar la organización.');
     return;
-
-
-
+  }
+  if (!ids.length || !sucursalId || !horaInicio || !horaFin) {
+    this.mostrarError('Seleccioná al menos una especialidad, una sucursal y el horario.');
+    return;
+  }
+  if (!dias.length) {
+    this.mostrarError('Seleccioná al menos un día.');
+    return;
+  }
+  const inicio = this.normalizarHora(horaInicio);
+  const fin = this.normalizarHora(horaFin);
+  if (inicio >= fin) {
+    this.mostrarError('La hora de inicio debe ser anterior a la hora de fin.');
+    return;
   }
 
-
-
-  if (!this.profesionalOrganizacionId) {
-
-
-
-    this.mostrarError(
-
-
-
-      'No pudimos identificar la organización.'
-
-
-
-    );
-
-
-
-    return;
-
-
-
-  }
-
-
-
-  if (
-
-
-
-    !this.nuevoHorarioProfesional.profesionalEspecialidadId ||
-
-
-
-    !this.nuevoHorarioProfesional.sucursalId ||
-
-
-
-    !this.nuevoHorarioProfesional.horaInicio ||
-
-
-
-    !this.nuevoHorarioProfesional.horaFin
-
-
-
-  ) {
-
-
-
-    this.mostrarError(
-
-
-
-      'Completá especialidad, sucursal y horario.'
-
-
-
-    );
-
-
-
-    return;
-
-
-
-  }
-
-
-
-  const diasSeleccionados =
-
-
-
-    this.diasSemana.filter(
-
-
-
-      d => d.seleccionado
-
-
-
-    );
-
-
-
-  if (diasSeleccionados.length === 0) {
-
-
-
-    this.mostrarError(
-
-
-
-      'Seleccioná al menos un día.'
-
-
-
-    );
-
-
-
-    return;
-
-
-
-  }
-
-
-
-  if (
-
-
-
-    this.nuevoHorarioProfesional.horaInicio >=
-
-
-
-    this.nuevoHorarioProfesional.horaFin
-
-
-
-  ) {
-
-
-
-    this.mostrarError(
-
-
-
-      'La hora de inicio debe ser anterior a la hora de fin.'
-
-
-
-    );
-
-
-
-    return;
-
-
-
-  }
-
-
-
-  // ==========================================
-
-
-
-  // VALIDAR CONTRA HORARIO DE APERTURA
-
-
-
-  // ==========================================
-
-
-
-  for (const dia of diasSeleccionados) {
-
-
-
-    const apertura =
-
-
-
-      this.obtenerHorarioAperturaDia(
-
-
-
-        this.nuevoHorarioProfesional.sucursalId,
-
-
-
-        dia.id
-
-
-
-      );
-
-
-
+  for (const dia of dias) {
+    const apertura = this.obtenerHorarioAperturaDia(sucursalId, dia.id);
     if (!apertura) {
-
-
-
-      this.mostrarError(
-
-
-
-        `${dia.nombre}: la sucursal no tiene horario de apertura configurado.`
-
-
-
-      );
-
-
-
+      this.mostrarError(dia.nombre + ': la sucursal no tiene horario de apertura configurado.');
       return;
-
-
-
     }
-
-
-
-    const inicio =
-
-
-
-      this.normalizarHora(
-
-
-
-        this.nuevoHorarioProfesional.horaInicio
-
-
-
-      );
-
-
-
-    const fin =
-
-
-
-      this.normalizarHora(
-
-
-
-        this.nuevoHorarioProfesional.horaFin
-
-
-
-      );
-
-
-
-    if (
-
-
-
-      inicio < apertura.horaInicio ||
-
-
-
-      fin > apertura.horaFin
-
-
-
-    ) {
-
-
-
-      this.mostrarError(
-
-
-
-        `${dia.nombre}: el horario debe estar entre ${apertura.horaInicio.substring(0, 5)} y ${apertura.horaFin.substring(0, 5)}.`
-
-
-
-      );
-
-
-
+    if (inicio < this.normalizarHora(apertura.horaInicio) || fin > this.normalizarHora(apertura.horaFin)) {
+      this.mostrarError(dia.nombre + ': el horario debe estar entre ' +
+        apertura.horaInicio.substring(0, 5) + ' y ' + apertura.horaFin.substring(0, 5) + '.');
       return;
-
-
-
     }
-
-
-
   }
 
-
-
-  // ==========================================
-
-
-
-  // GUARDAR UNO POR DÍA
-
-
-
-  // ==========================================
-
-
-
+  // Las filas existentes no se modifican. Un reintento no vuelve a crear los bloques idénticos.
+  const pendientes = ids.flatMap(id => dias.map(dia => ({ id, dia })));
+  const total = pendientes.length;
+  let creados = 0;
+  let existentes = 0;
+  const fallos: string[] = [];
   this.guardandoHorario = true;
 
-
-
-  let completados = 0;
-
-
-
-  let errores = 0;
-
-
-
-  diasSeleccionados.forEach(
-
-
-
-    dia => {
-
-
-
-      this.profesionalService
-
-
-
-        .crearHorarioProfesional({
-
-
-
-          profesionalOrganizacionId:
-
-
-
-            this.profesionalOrganizacionId!,
-
-
-
-          profesionalEspecialidadId:
-
-
-
-            this.nuevoHorarioProfesional
-
-
-
-              .profesionalEspecialidadId,
-
-
-
-          sucursalId:
-
-
-
-            this.nuevoHorarioProfesional
-
-
-
-              .sucursalId,
-
-
-
-          diaSemana:
-
-
-
-            dia.id,
-
-
-
-          horaInicio:
-
-
-
-            this.normalizarHora(
-
-
-
-              this.nuevoHorarioProfesional.horaInicio
-
-
-
-            ),
-
-
-
-          horaFin:
-
-
-
-            this.normalizarHora(
-
-
-
-              this.nuevoHorarioProfesional.horaFin
-
-
-
-            )
-
-
-
-        })
-
-
-
-        .subscribe({
-
-
-
-          next: () => {
-
-
-
-            completados++;
-
-
-
-            this.verificarFinGuardadoHorarios(
-
-
-
-              completados,
-
-
-
-              errores,
-
-
-
-              diasSeleccionados.length
-
-
-
-            );
-
-
-
-          },
-
-
-
-          error: (error: any) => {
-
-
-
-            console.error(
-
-
-
-              'Error guardando horario:',
-
-
-
-              error
-
-
-
-            );
-
-
-
-            completados++;
-
-
-
-            errores++;
-
-
-
-            this.verificarFinGuardadoHorarios(
-
-
-
-              completados,
-
-
-
-              errores,
-
-
-
-              diasSeleccionados.length
-
-
-
-            );
-
-
-
-          }
-
-
-
-        });
-
-
-
+  try {
+    // Secuencial: evita enviar solicitudes simultáneas que compitan por los mismos horarios.
+    for (const { id, dia } of pendientes) {
+      const yaExiste = this.listaHorariosProfesional.some(h =>
+        h.profesionalOrganizacionId === profesionalOrganizacionId &&
+        h.profesionalEspecialidadId === id && h.sucursalId === sucursalId &&
+        h.diaSemana === dia.id && this.normalizarHora(h.horaInicio) === inicio &&
+        this.normalizarHora(h.horaFin) === fin);
+      if (yaExiste) { existentes++; continue; }
+
+      try {
+        await firstValueFrom(this.profesionalService.crearHorarioProfesional({
+          profesionalOrganizacionId,
+          profesionalEspecialidadId: id,
+          sucursalId,
+          diaSemana: dia.id,
+          horaInicio: inicio,
+          horaFin: fin
+        }));
+        creados++;
+      } catch (error: any) {
+        const nombre = this.especialidadesProfesional.find(e => e.id === id)?.especialidad || 'Especialidad';
+        const mensaje = error?.error?.message || error?.error?.mensaje || 'No se pudo guardar.';
+        fallos.push(nombre + ' · ' + dia.nombre + ': ' + mensaje);
+      }
     }
 
-
-
-  );
-
-
-
-}
-
-
-
-private verificarFinGuardadoHorarios(
-
-
-
-  completados: number,
-
-
-
-  errores: number,
-
-
-
-  total: number
-
-
-
-): void {
-
-
-
-  if (completados !== total) {
-
-
-
-    return;
-
-
-
-  }
-
-
-
-  this.guardandoHorario = false;
-
-
-
-  this.cargarHorarios();
-
-
-
-  if (errores === 0) {
-
-
-
-    this.nuevoHorarioProfesional = {
-
-
-
-      profesionalEspecialidadId: '',
-
-
-
-      sucursalId: '',
-
-
-
-      horaInicio: '',
-
-
-
-      horaFin: ''
-
-
-
-    };
-
-
-
-    this.diasSemana.forEach(
-
-
-
-      d => d.seleccionado = false
-
-
-
-    );
-
-
-
-    this.profesionalService
-
-      .obtenerEstadoConfiguracion()
-
-      .subscribe({
-
-
-
-        next: (estado) => {
-
-
-
-          this.estado = estado;
-
-
-
-          this.progreso =
-
-            estado.porcentaje;
-
-
-
-          this.alertaService.success(
-
-
-
-            'Horario guardado',
-
-
-
-            'Tu disponibilidad quedó configurada.'
-
-
-
-          );
-
-
-
-        },
-
-
-
-        error: (error) => {
-
-
-
-          console.error(
-
-
-
-            'Error refrescando estado de configuración:',
-
-
-
-            error
-
-
-
-          );
-
-
-
-          this.alertaService.success(
-
-
-
-            'Horario guardado',
-
-
-
-            'Tu disponibilidad quedó configurada.'
-
-
-
-          );
-
-
-
-        }
-
-
-
+    if (fallos.length === 0) {
+      this.nuevoHorarioProfesional = { profesionalEspecialidadIds: [], sucursalId: '', horaInicio: '', horaFin: '' };
+      this.diasSemana.forEach(d => d.seleccionado = false);
+      this.alertaService.success('Horarios guardados',
+        creados + ' bloques nuevos' + (existentes ? ' y ' + existentes + ' ya configurados.' : '.'));
+    } else {
+      this.alertaService.warning('Revisá los horarios',
+        (creados + existentes) + ' de ' + total + ' bloques disponibles. ' +
+        fallos[0] + (fallos.length > 1 ? ' (' + fallos.length + ' bloques con error).' : ''));
+    }
+    if (creados > 0) {
+      this.profesionalService.obtenerEstadoConfiguracion().subscribe({
+        next: estado => { this.estado = estado; this.progreso = estado.porcentaje; },
+        error: () => { /* El guardado ya finalizó; el perfil se refrescará al recargar. */ }
       });
-
-
-
-    return;
-
-
-
+    }
+  } finally {
+    this.guardandoHorario = false;
+    this.cargarHorarios();
   }
-
-
-
-  this.alertaService.warning(
-
-
-
-    'Algunos horarios no se guardaron',
-
-
-
-    `Hubo ${errores} errores. Revisá los horarios seleccionados.`
-
-
-
-  );
-
-
-
 }
-
-
-
-
 
 private normalizarHora(
 
@@ -7308,6 +6829,8 @@ abrirEdicionSeccion(
 
 
 
+  if (this.guardandoAtencionVirtual) return;
+  this.editandoAtencionVirtual = false;
   this.seccionEditando = seccion;
 
 

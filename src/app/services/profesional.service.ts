@@ -12,12 +12,16 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
-
 // ==========================================================
 // MI PERFIL PROFESIONAL
 // ==========================================================
 
 export interface MiPerfilProfesional {
+
+  descansoEntreTurnosMinutos?: number;
+
+  atencionVirtualHabilitada?: boolean;
+  enlaceVideollamada?: string | null;
 
   id: string;
 
@@ -41,6 +45,11 @@ export interface MiPerfilProfesional {
 // ==========================================================
 
 export interface UpdateMiPerfilProfesional {
+
+  descansoEntreTurnosMinutos?: number;
+
+  atencionVirtualHabilitada?: boolean;
+  enlaceVideollamada?: string | null;
 
   nombrePublico: string | null;
 
@@ -339,6 +348,8 @@ export interface MiConfiguracionSobreturnos {
 
 export interface MiReservaOnline {
 
+  readonly permiteAtencionVirtual?: boolean;
+
   aceptaTurnosOnline: boolean;
 
   mostrarEnReservaOnline: boolean;
@@ -353,6 +364,8 @@ export interface MiReservaOnline {
 // ==========================================================
 
 export interface ProfesionalOrganizacionResumen {
+
+  permiteAtencionVirtual?: boolean;
 
   id: string;
 

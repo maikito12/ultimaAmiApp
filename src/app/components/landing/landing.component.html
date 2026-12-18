@@ -66,6 +66,8 @@
 
         <a href="#como-funciona" (click)="cerrarMenu()">Cómo funciona</a>
 
+        <a href="#planes" (click)="cerrarMenu()">Planes</a>
+
         <a href="#nosotros" (click)="cerrarMenu()">Nosotros</a>
 
         <a href="#preguntas" (click)="cerrarMenu()">Preguntas frecuentes</a>
@@ -254,6 +256,36 @@
 
     </section>
 
+    <!-- ESTADÍSTICAS REALES DE CORIASALUD -->
+    @if (estadisticas().length > 0) {
+      <section class="evidence-section" id="evidencia" aria-labelledby="evidencia-titulo">
+        <div class="container">
+          <div class="evidence-panel">
+            <div class="evidence-heading">
+              <span class="evidence-kicker"><span class="evidence-kicker-dot"></span> ACTIVIDAD REAL</span>
+              <h2 id="evidencia-titulo">CoriaSalud,<br><span>en números.</span></h2>
+              <p>La actividad de quienes ya organizan sus consultas con CoriaSalud, reflejada en datos reales que se actualizan automáticamente.</p>
+            </div>
+
+            <div class="evidence-grid" [class.evidence-grid-two]="estadisticas().length === 2" #panelEstadisticas>
+              @for (item of estadisticas(); track item.titulo; let i = $index) {
+                <article class="evidence-stat">
+                  <span class="evidence-number" aria-hidden="true">{{ formatoNumero.format(cifrasVisibles()[i]) }}{{ item.sufijo || '' }}</span>
+                  <span class="landing-visually-hidden">{{ item.etiquetaAccesible }}</span>
+                  <h3>{{ item.titulo }}</h3>
+                  <p>{{ item.detalle }}</p>
+                </article>
+              }
+            </div>
+
+            <div class="evidence-source">
+              <p>Datos acumulados y agregados de organizaciones reales incluidas en la medición. Los turnos gestionados incluyen cancelaciones. Los mensajes corresponden a envíos de automatizaciones registrados como exitosos. La tasa de asistencia considera únicamente consultas marcadas como atendidas o no asistidas; no incluye cancelaciones ni turnos sin resultado registrado.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    }
+
     <!-- FUNCIONALIDADES -->
 
     <section class="section features-section" id="funcionalidades" aria-labelledby="funcionalidades-titulo">
@@ -396,6 +428,77 @@
 
     </section>
 
+    <!-- PLAN ÚNICO -->
+    <section class="section pricing-section" id="planes" aria-labelledby="planes-titulo">
+      <div class="container">
+        <div class="section-heading section-heading-centered">
+          <span class="section-kicker"><span class="kicker-line"></span> PLANES</span>
+          <h2 id="planes-titulo">Una inversión simple. <span>Todo en un lugar.</span></h2>
+          <p>Calculá el costo mensual de tu consultorio o centro de salud según la cantidad de profesionales y secretarias.</p>
+        </div>
+
+        <article class="pricing-card">
+          <div class="pricing-main">
+            <span class="pricing-icon"><svg class="icon" aria-hidden="true"><use href="#landing-sparkle"/></svg></span>
+            <h3>Plan Profesional</h3>
+            <p>Gestioná tu espacio de atención con todas las herramientas de CoriaSalud.</p>
+            <div class="pricing-amount">
+              <strong>${{ formatoNumero.format(precioProfesional) }}</strong>
+              <span>ARS / mes</span>
+            </div>
+            <span class="pricing-unit">Por profesional</span>
+            <div class="pricing-calculator" aria-label="Calculadora del plan mensual">
+              <div class="pricing-control">
+                <label for="plan-profesionales">Profesionales</label>
+                <div class="pricing-stepper">
+                  <button type="button" aria-label="Quitar un profesional" [disabled]="cantidadProfesionales() <= 1" (click)="ajustarCantidad('profesionales', -1)">−</button>
+                  <input id="plan-profesionales" type="number" min="1" max="999" step="1" inputmode="numeric" [value]="cantidadProfesionales()" (change)="cambiarCantidad('profesionales', $event)">
+                  <button type="button" aria-label="Agregar un profesional" [disabled]="cantidadProfesionales() >= 999" (click)="ajustarCantidad('profesionales', 1)">+</button>
+                </div>
+              </div>
+              <div class="pricing-included">
+                <span>{{ secretariasIncluidas() }} {{ secretariasIncluidas() === 1 ? 'secretaria incluida' : 'secretarias incluidas' }}</span>
+                <strong>Sin cargo</strong>
+              </div>
+              <p class="pricing-control-help">Una secretaria por cada grupo de hasta 3 profesionales.</p>
+
+              <div class="pricing-control pricing-extra">
+                <div>
+                  <label for="plan-secretarias">Secretarias adicionales</label>
+                  <small>$30.000 ARS / mes por cada una</small>
+                </div>
+                <div class="pricing-stepper">
+                  <button type="button" aria-label="Quitar una secretaria adicional" [disabled]="secretariasAdicionales() <= 0" (click)="ajustarCantidad('secretarias', -1)">−</button>
+                  <input id="plan-secretarias" type="number" min="0" max="999" step="1" inputmode="numeric" [value]="secretariasAdicionales()" (change)="cambiarCantidad('secretarias', $event)">
+                  <button type="button" aria-label="Agregar una secretaria adicional" [disabled]="secretariasAdicionales() >= 999" (click)="ajustarCantidad('secretarias', 1)">+</button>
+                </div>
+              </div>
+              <div class="pricing-breakdown">
+                <span>Profesionales</span><span>${{ formatoNumero.format(importeProfesionales()) }}</span>
+                @if (secretariasAdicionales() > 0) {
+                  <span>Secretarias adicionales</span><span>${{ formatoNumero.format(importeSecretarias()) }}</span>
+                }
+              </div>
+              <div class="pricing-total" aria-live="polite" aria-atomic="true">
+                <span>Total mensual estimado</span>
+                <strong>${{ formatoNumero.format(totalMensual()) }} <small>ARS</small></strong>
+              </div>
+            </div>
+            <a routerLink="/registro" class="button button-light button-large pricing-cta">Empezar ahora <svg class="icon"><use href="#landing-arrow-up"/></svg></a>
+          </div>
+          <div class="pricing-features">
+            <h3>Todo lo que incluye</h3>
+            <ul>
+              @for (prestacion of prestacionesPlan; track prestacion) {
+                <li><span class="pricing-check"><svg class="icon" aria-hidden="true"><use href="#landing-check"/></svg></span><span>{{ prestacion }}</span></li>
+              }
+            </ul>
+            <p class="pricing-note"><svg class="icon" aria-hidden="true"><use href="#landing-message"/></svg><span>Los cargos de los mensajes de WhatsApp se abonan a Meta por separado. Las automatizaciones requieren configurar los canales correspondientes.</span></p>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <!-- FAQ -->
 
     <section class="section faq-section" id="preguntas" aria-labelledby="faq-titulo">
@@ -449,6 +552,7 @@
         <h3>Plataforma</h3>
         <a href="#funcionalidades">Funcionalidades</a>
         <a href="#como-funciona">Cómo funciona</a>
+        <a href="#planes">Planes</a>
         <a routerLink="/registro">Crear cuenta</a>
         <a routerLink="/login">Iniciar sesión</a>
       </div>

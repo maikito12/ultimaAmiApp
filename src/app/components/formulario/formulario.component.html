@@ -1043,7 +1043,25 @@
 
         </div>
 
-        <div class="search-mode-list">
+        <div class="reserva-modalidades" *ngIf="!cargandoProfesionales && hayVirtuales && hayPresenciales">
+          <label>¿Cómo preferís atenderte?</label>
+          <div class="reserva-modalidad-opciones">
+            <button type="button" [class.selected]="!esVirtual" [attr.aria-pressed]="!esVirtual" (click)="cambiarModalidad(0)">
+              <i class="fas fa-location-dot"></i> Presencial
+            </button>
+            <button type="button" [class.selected]="esVirtual" [attr.aria-pressed]="esVirtual" (click)="cambiarModalidad(1)">
+              <i class="fas fa-video"></i> Online
+            </button>
+          </div>
+        </div>
+        <div class="reserva-modalidad-unica" *ngIf="!cargandoProfesionales && hayVirtuales && !hayPresenciales">
+          <i class="fas fa-video"></i> Atención online
+        </div>
+        <p class="motivo-publico-help" *ngIf="cargandoProfesionales">Consultando profesionales disponibles...</p>
+        <p class="motivo-publico-help" *ngIf="!cargandoProfesionales && !profesionalesFiltrados.length">
+          No hay profesionales disponibles para esta especialidad.
+        </p>
+        <div class="search-mode-list" *ngIf="!cargandoProfesionales && profesionalesFiltrados.length > 0">
 
           <!-- RÁPIDO -->
 
@@ -1067,15 +1085,13 @@
 
               <strong>
 
-                Primer turno disponible
+                Ver turnos disponibles
 
               </strong>
 
               <small>
 
-                Buscamos la opción más próxima entre
-
-                los profesionales y sedes disponibles.
+                Consultá los horarios de los profesionales disponibles.
 
               </small>
 
@@ -1119,9 +1135,7 @@
 
               <small>
 
-                Elegí con quién querés atenderte y después
-
-                una de las sucursales donde trabaja.
+                {{ esVirtual ? 'Elegí con quién querés atenderte por videollamada.' : 'Elegí con quién querés atenderte y después una de las sucursales donde trabaja.' }}
 
               </small>
 
@@ -1137,7 +1151,7 @@
 
             *ngIf="
 
-              configuracionPublica.permitirElegirSucursal
+              configuracionPublica.permitirElegirSucursal && !esVirtual
 
             "
 
@@ -1293,7 +1307,7 @@
 
           <!-- =================================== -->
 
-          <!-- PRIMER TURNO DISPONIBLE -->
+          <!-- TURNOS DISPONIBLES -->
 
           <!-- =================================== -->
 
@@ -1307,7 +1321,7 @@
 
               <span class="step-eyebrow">
 
-                PRIMER TURNO DISPONIBLE
+                TURNOS DISPONIBLES
 
               </span>
 
@@ -1319,11 +1333,7 @@
 
               <p>
 
-                Estas opciones ya utilizan profesionales y
-
-                sucursales reales. La fecha más próxima se
-
-                calculará cuando conectemos disponibilidad.
+                Elegí un profesional para consultar sus horarios disponibles.
 
               </p>
 
@@ -1377,11 +1387,12 @@
 
                   <small>
 
-                    <i class="fas fa-location-dot"></i>
-
-                    {{ turno.sucursal.nombre }} <small *ngIf="turno.sucursal.esExterna">· {{ turno.sucursal.nombreOrganizacion }}</small> ·
-
-                    {{ turno.sucursal.direccion }}
+                    <ng-container *ngIf="turno.sucursal as sede; else lugarVirtual">
+                      <i class="fas fa-location-dot"></i> {{ sede.nombre }}
+                      <small *ngIf="sede.esExterna">· {{ sede.nombreOrganizacion }}</small>
+                      · {{ sede.direccion }}
+                    </ng-container>
+                    <ng-template #lugarVirtual><i class="fas fa-video"></i> Consulta online</ng-template>
 
                   </small>
 
@@ -2180,7 +2191,7 @@
         </ng-container>
 
         <!-- MOTIVOS DEL PROFESIONAL - OPCIONAL SEGÚN SU CATÁLOGO -->
-        <div class="motivo-publico-panel" id="reserva-elegir-motivo" *ngIf="profesionalSeleccionado && sucursalSeleccionada">
+        <div class="motivo-publico-panel" id="reserva-elegir-motivo" *ngIf="destinoSeleccionado">
           <div *ngIf="cargandoMotivos" class="motivo-publico-help">
             Consultando tipos de consulta...
           </div>
@@ -2193,10 +2204,10 @@
             <select id="motivo-publico-select" [(ngModel)]="motivoSeleccionadoId" (ngModelChange)="cambiarMotivo()">
               <option value="">Seleccioná un tipo de consulta</option>
               <option *ngFor="let motivo of motivosDisponibles" [value]="motivo.id">
-                {{ motivo.nombre }}{{ motivo.precio !== null ? ' · $ ' + (motivo.precio | number:'1.0-2') : '' }}
+                {{ motivo.nombre }}{{ motivo.duracionMinutos > 0 ? ' · ' + motivo.duracionMinutos + ' min' : '' }}{{ motivo.precio !== null ? ' · $ ' + (motivo.precio | number:'1.0-2') : '' }}
               </option>
             </select>
-            <small class="motivo-publico-help">Los valores, cuando se informan, corresponden al profesional seleccionado.</small>
+            <small class="motivo-publico-help">Los honorarios corresponden a la modalidad y al profesional seleccionado.</small>
           </div>
         </div>
 
@@ -2336,7 +2347,7 @@
 
               <i class="fas fa-location-dot"></i>
 
-              {{ sucursalSeleccionada?.nombre }}
+              {{ nombreLugarAtencion }}
 
             </small>
 
@@ -2347,6 +2358,7 @@
 <p class="motivo-publico-resumen" *ngIf="motivoSeleccionado as motivo">
   <strong>{{ motivo.nombre }}</strong>
   <span *ngIf="motivo.precio !== null"> · $ {{ motivo.precio | number:'1.0-2' }}</span>
+  <span *ngIf="duracionElegida"> · {{ duracionElegida }} min</span>
 </p>
 
 <div
@@ -2621,7 +2633,10 @@
 
                 >
 
-                  {{ hora }}
+                  <span>{{ hora }}</span>
+                  <small class="reserva-hora-cupos" *ngIf="!esVirtual && motivoSeleccionado && cuposHora(hora) !== null">
+                    {{ cuposHora(hora) }} {{ cuposHora(hora) === 1 ? 'cupo' : 'cupos' }}
+                  </small>
 
                 </button>
 
@@ -2827,11 +2842,11 @@
 
             <div>
 
-              <small>Sucursal</small>
+              <small>{{ esVirtual ? "Modalidad" : "Sucursal" }}</small>
 
               <strong>
 
-                {{ sucursalSeleccionada?.nombre }}
+                {{ nombreLugarAtencion }}
 
               </strong>
 
@@ -2843,6 +2858,16 @@
 
             </div>
 
+          </div>
+
+          <div class="confirmation-row" *ngIf="motivoSeleccionado as motivo">
+            <span class="confirmation-row-icon"><i class="fas fa-clipboard-list"></i></span>
+            <div>
+              <small>Tipo de consulta</small>
+              <strong>{{ motivo.nombre }}</strong>
+              <span *ngIf="duracionElegida">{{ duracionElegida }} min</span>
+              <span *ngIf="motivo.precio !== null">$ {{ motivo.precio | number:'1.0-2' }}</span>
+            </div>
           </div>
 
           <div
@@ -3267,7 +3292,7 @@
 
         <strong>
 
-          {{ sucursalSeleccionada?.nombre }}
+          {{ nombreLugarAtencion }}
 
         </strong>
 
@@ -3297,9 +3322,7 @@
 
       <span>
 
-        Recibirás la confirmación y los recordatorios
-
-        a través de los medios de contacto que ingresaste.
+        {{ esVirtual ? 'Recibirás la información para conectarte por los medios de contacto al confirmar tu consulta.' : 'Recibirás la confirmación y los recordatorios a través de los medios de contacto que ingresaste.' }}
 
       </span>
 

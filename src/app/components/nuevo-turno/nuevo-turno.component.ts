@@ -32,6 +32,7 @@ import {
 
 
 
+import { forkJoin } from 'rxjs';
 import localeEsAr
 
   from '@angular/common/locales/es-AR';
@@ -66,7 +67,7 @@ import {
 
 import {
 
-  TurnosService, DisponibilidadSobreturnos
+  TurnosService, DisponibilidadSobreturnos, MotivoConsultaInterno, SlotAgendaInterna
 
 } from '../../services/turno-service.service';
 
@@ -351,6 +352,29 @@ guardandoPaciente = false;
 
 
   cargandoSucursales = false;
+  modalidad: 0 | 1 = 0;
+  atencionVirtualDisponible = false;
+  errorOpciones = false;
+  private motivosDisponibles: MotivoConsultaInterno[] = [];
+  private peticionOpciones = 0;
+  cargandoSlots = false;
+  errorSlots = false;
+  slotsPorHora: Record<string, SlotAgendaInterna> = {};
+
+  get lugarSeleccionado(): string {
+    return this.modalidad === 1 ? 'Atención virtual' : (this.sucursalSeleccionada?.sucursal ?? '');
+  }
+
+  sedeConHorarios(id: string): boolean {
+    return this.horariosProfesional.some(h =>
+      h.profesionalEspecialidadId === this.especialidadSeleccionada?.id && h.sucursalId === id);
+  }
+
+  etiquetaCupos(hora: string): string {
+    const slot = this.slotsPorHora[hora];
+    if (!slot || slot.capacidad <= 1) return '';
+    return `${slot.cuposLibres} de ${slot.capacidad} libres`;
+  }
 
 
 
@@ -401,6 +425,10 @@ horaSeleccionada = '';
   private limpiarCupoSobreturnos(): void {
     this.peticionSobreturnos++;
     this.peticionAgenda++;
+    this.cargandoSlots = false;
+    this.errorSlots = false;
+    this.slotsPorHora = {};
+    this.horasDisponibles = [];
     this.cupoSobreturnos = null;
     this.cargandoSobreturnos = false;
     this.errorCupoSobreturnos = false;
@@ -409,7 +437,8 @@ horaSeleccionada = '';
 
   get puedeConsultarSobreturnos(): boolean {
     const id = this.obtenerProfesionalId();
-    if (!this.contextoActual || !id) return false;
+    // Los sobreturnos presenciales conservan sus permisos; virtual siempre 1 a 1.
+    if (this.modalidad === 1 || !this.contextoActual || !id) return false;
     const rol = String(this.contextoActual.rol).toLowerCase();
     if (rol === '2' || rol === 'profesional') {
       return !!this.profesionalActualId && id.toLowerCase() === this.profesionalActualId.toLowerCase();
@@ -445,6 +474,7 @@ horaSeleccionada = '';
   }
 
   seleccionarHoraNormal(hora: string): void {
+    if (this.cargandoSlots || !this.horasDisponibles.includes(hora)) return;
     this.limpiarSeleccionSobreturno();
     this.horaSeleccionada = hora;
   }
@@ -485,12 +515,12 @@ horaSeleccionada = '';
   }
 
   get puedeContinuarFecha(): boolean {
-    return !!this.fechaSeleccionada && !!this.horaSeleccionada && !this.cargandoHorarios &&
+    return !!this.fechaSeleccionada && !!this.horaSeleccionada && !this.cargandoHorarios && !this.cargandoSlots && !this.cargandoPrestaciones &&
       (this.esSobreturno ? !this.errorHorarioSobreturno : this.horasDisponibles.includes(this.horaSeleccionada));
   }
 
   motivoConsulta = '';
-  prestaciones: { id: string; nombre: string; precio: number | null; duracionMinutos: number | null }[] = [];
+  prestaciones: MotivoConsultaInterno[] = [];
   prestacionSeleccionadaId: string | null = null;
   cargandoPrestaciones = false;
   private peticionPrestaciones = 0;
@@ -500,7 +530,13 @@ horaSeleccionada = '';
   }
 
   get duracionActual(): number {
-    return this.prestacionSeleccionada?.duracionMinutos || Number(this.especialidadSeleccionada?.duracionTurno) || 30;
+    const p = this.prestacionSeleccionada;
+    return (this.modalidad === 1 ? p?.duracionVirtualMinutos ?? p?.duracionMinutos : p?.duracionMinutos)
+      ?? (Number(this.especialidadSeleccionada?.duracionTurno) || 30);
+  }
+
+  precioPrestacion(p: MotivoConsultaInterno): number | null {
+    return this.modalidad === 1 ? p.precioVirtual ?? p.precio : p.precio;
   }
 
   cambiarPrestacion(): void {
@@ -515,49 +551,15 @@ horaSeleccionada = '';
     this.cargandoPrestaciones = false;
   }
 
-  // La lista depende del profesional, de la especialidad Y de la sucursal elegida.
-  // Consultamos cuando ya está definida la sucursal (no antes).
+  // La configuración ya se consultó para el profesional y especialidad.
   cargarPrestaciones(): void {
     this.limpiarPrestaciones();
-
-    const profesionalId = this.obtenerProfesionalId();
-    const especialidadId = this.especialidadSeleccionada?.id;
     const sucursalId = this.sucursalSeleccionada?.sucursalId;
-    if (!profesionalId || !especialidadId || !sucursalId) return;
-
-    const peticion = ++this.peticionPrestaciones;
-    this.cargandoPrestaciones = true;
-
-    this.turnosService.obtenerMotivosInternos(profesionalId, especialidadId).subscribe({
-      next: motivos => {
-        if (peticion !== this.peticionPrestaciones ||
-            this.obtenerProfesionalId() !== profesionalId ||
-            this.especialidadSeleccionada?.id !== especialidadId ||
-            this.sucursalSeleccionada?.sucursalId !== sucursalId) return;
-
-        // El GET interno debe devolver sucursalIds desde la relación
-        // profesional_motivo_sucursales. No mostramos motivos sin asignación.
-        const conSucursales = (motivos ?? []) as Array<{
-          id: string;
-          nombre: string;
-          precio: number | null;
-          duracionMinutos: number | null;
-          sucursalIds?: string[];
-        }>;
-        this.prestaciones = conSucursales.filter(m =>
-          Array.isArray(m.sucursalIds) && m.sucursalIds.includes(sucursalId)
-        );
-        this.cargandoPrestaciones = false;
-        if (this.fechaSeleccionada) this.generarHorasDisponibles();
-      },
-      error: () => {
-        if (peticion !== this.peticionPrestaciones) return;
-        this.cargandoPrestaciones = false;
-        this.alertaService.warning('No se cargaron las prestaciones',
-          'El turno puede continuar como consulta general.');
-      }
-    });
+    this.prestaciones = this.motivosDisponibles.filter(m =>
+      this.modalidad === 1 ? m.permiteVirtual === true :
+        m.permitePresencial !== false && !!sucursalId && m.sucursalIds.includes(sucursalId));
   }
+
 
   observaciones = '';
 
@@ -834,6 +836,10 @@ diasCalendario: {
 
   ngOnDestroy(): void {
     this.secuenciaPaciente++;
+    this.peticionOpciones++;
+    this.peticionAgenda++;
+    this.peticionPrestaciones++;
+    this.peticionSobreturnos++;
     clearTimeout(this.temporizadorPaciente);
   }
 
@@ -1511,6 +1517,11 @@ if (
 
     this.limpiarCupoSobreturnos();
     this.peticionAgenda++;
+    this.peticionOpciones++;
+    this.modalidad = 0;
+    this.atencionVirtualDisponible = false;
+    this.motivosDisponibles = [];
+    this.horariosProfesional = [];
     this.horariosFiltrados = [];
     this.horasDisponibles = [];
     this.fechaSeleccionada = "";
@@ -1702,11 +1713,12 @@ if (
 
 
 
-    this.especialidadSeleccionada =
-
-      especialidad;
-
+    this.especialidadSeleccionada = especialidad;
     this.limpiarPrestaciones();
+    this.limpiarCupoSobreturnos();
+    this.modalidad = 0;
+    this.sucursalSeleccionada = null;
+    this.fechaSeleccionada = '';
 
 
 
@@ -1760,132 +1772,56 @@ if (
 
 
 
-  cargarSucursales(
-
-    profesionalOrganizacionId:
-
-      string
-
-  ): void {
-
-
-
-    this.cargandoSucursales =
-
-      true;
-
-
-
-    this.profesionalService
-
-      .obtenerProfesionalSucursales(
-
-        profesionalOrganizacionId
-
-      )
-
-      .subscribe({
-
-
-
-        next: (
-
-          sucursales:
-
-            ProfesionalSucursal[]
-
-        ) => {
-
-
-
-          this.sucursales =
-
-            sucursales.filter(
-
-              x => x.activo
-
-            );
-
-
-
-          this.cargandoSucursales =
-
-            false;
-
-
-
-
-
-          if (
-
-            this.sucursales.length
-
-            === 1
-
-          ) {
-
-
-
-            this.seleccionarSucursal(
-
-              this.sucursales[0]
-
-            );
-
-          }
-
-        },
-
-
-
-        error: (error: any) => {
-
-
-
-          console.error(
-
-            'Error cargando sucursales:',
-
-            error
-
-          );
-
-
-
-          this.cargandoSucursales =
-
-            false;
-
-
-
-          this.alertaService.error(
-
-            'No se pudieron cargar las sucursales',
-
-            'Intentá nuevamente en unos segundos.'
-
-          );
-
+  cargarSucursales(profesionalOrganizacionId: string): void {
+    const especialidadId = this.especialidadSeleccionada?.id;
+    if (!especialidadId) return;
+    const peticion = ++this.peticionOpciones;
+    this.cargandoSucursales = true;
+    this.errorOpciones = false;
+    this.sucursales = [];
+    this.horariosProfesional = [];
+    this.horariosFiltrados = [];
+    this.motivosDisponibles = [];
+    this.atencionVirtualDisponible = false;
+    const vigente = () => peticion === this.peticionOpciones &&
+      this.pasoActual === 'sucursal' &&
+      this.obtenerProfesionalId() === profesionalOrganizacionId &&
+      this.especialidadSeleccionada?.id === especialidadId;
+
+    forkJoin({
+      sucursales: this.profesionalService.obtenerProfesionalSucursales(profesionalOrganizacionId),
+      horarios: this.profesionalService.obtenerHorariosParaReserva(profesionalOrganizacionId),
+      opciones: this.turnosService.obtenerOpcionesTurnoInterno(profesionalOrganizacionId, especialidadId)
+    }).subscribe({
+      next: ({ sucursales, horarios, opciones }) => {
+        if (!vigente()) return;
+        this.sucursales = sucursales.filter(s => s.activo);
+        this.horariosProfesional = horarios.filter(h =>
+          h.profesionalOrganizacionId === profesionalOrganizacionId &&
+          h.profesionalEspecialidadId === especialidadId);
+        this.motivosDisponibles = opciones.motivos ?? [];
+        this.atencionVirtualDisponible = opciones.atencionVirtualHabilitada === true &&
+          this.horariosProfesional.length > 0;
+        this.cargandoSucursales = false;
+        const sedesValidas = this.sucursales.filter(s => this.sedeConHorarios(s.sucursalId));
+        // No saltar la elección si existe también atención virtual.
+        if (sedesValidas.length === 1 && !this.atencionVirtualDisponible) {
+          this.seleccionarSucursal(sedesValidas[0]);
         }
-
-      });
-
+      },
+      error: () => {
+        if (!vigente()) return;
+        this.cargandoSucursales = false;
+        this.errorOpciones = true;
+        this.alertaService.error('No se pudieron cargar las modalidades', 'Reintentá antes de continuar.');
+      }
+    });
   }
 
-
-
-
-
-
-
-
-
-  // =========================================================
-
-  // FECHA / HORA
-
-  // =========================================================
-
+  reintentarOpciones(): void {
+    const id = this.obtenerProfesionalId();
+    if (id) this.cargarSucursales(id);
+  }
 
 
   continuarAConfirmacion(): void {
@@ -1902,6 +1838,11 @@ if (
 
   confirmarTurno(): void {
     if (this.guardando) return;
+    if (!this.puedeContinuarFecha) {
+      this.pasoActual = 'fecha';
+      this.mostrarValidacion('Seleccioná un horario disponible.');
+      return;
+    }
     if (this.esSobreturno && this.errorHorarioSobreturno) {
       this.mostrarValidacion(this.errorHorarioSobreturno);
       this.pasoActual = 'fecha';
@@ -1914,10 +1855,9 @@ if (
     if (
 
       !this.pacienteSeleccionado ||
-
       !this.especialidadSeleccionada ||
-
-      !this.sucursalSeleccionada
+      (this.modalidad === 0 && !this.sucursalSeleccionada) ||
+      (this.modalidad === 1 && !this.atencionVirtualDisponible)
 
     ) {
 
@@ -1970,6 +1910,7 @@ if (
   );
 
   this.horaSeleccionada = '';
+  this.pasoActual = 'fecha';
   this.generarHorasDisponibles();
 
   return;
@@ -2003,11 +1944,8 @@ if (
 
 
 
-      sucursalId:
-
-        this.sucursalSeleccionada
-
-          .sucursalId,
+      sucursalId: this.modalidad === 1 ? null : this.sucursalSeleccionada?.sucursalId,
+      modalidad: this.modalidad,
 
 
 
@@ -2110,11 +2048,9 @@ horaInicio:
         error: (error: any) => {
           this.guardando = false;
           this.mostrarError(error);
-          if (this.esSobreturno) {
-            this.pasoActual = 'fecha';
-            this.cargarCupoSobreturnos();
-            this.generarHorasDisponibles();
-          }
+          this.pasoActual = 'fecha';
+          this.cargarCupoSobreturnos();
+          this.generarHorasDisponibles();
 
         }
 
@@ -2163,6 +2099,10 @@ private normalizarHoraApi(
   // =========================================================
 
 volverPaso(): void {
+  if (this.pasoActual === 'sucursal') {
+    this.peticionOpciones++;
+    this.cargandoSucursales = false;
+  }
   if (this.pasoActual !== 'confirmacion') this.limpiarCupoSobreturnos();
   if (this.pasoActual === 'profesional' ||
       this.pasoActual === 'especialidad' ||
@@ -2309,6 +2249,8 @@ volverPaso(): void {
 
 
 
+      this.modalidad = 0;
+      this.sucursalSeleccionada = null;
       this.pasoActual =
 
         'sucursal';
@@ -2555,10 +2497,8 @@ volverPaso(): void {
 
 
       case 'sucursal':
-
-        return !!this
-
-          .sucursalSeleccionada;
+        return this.pasoActual !== 'sucursal' &&
+          (this.modalidad === 1 ? this.atencionVirtualDisponible : !!this.sucursalSeleccionada);
 
 
 
@@ -2820,221 +2760,32 @@ volverPaso(): void {
 
 
 
-seleccionarSucursal(
-  sucursal: ProfesionalSucursal
-): void {
+seleccionarSucursal(sucursal: ProfesionalSucursal): void {
+  if (this.cargandoSucursales || !this.sedeConHorarios(sucursal.sucursalId)) return;
+  this.modalidad = 0;
+  this.sucursalSeleccionada = sucursal;
+  this.continuarDesdeModalidad();
+}
+
+seleccionarVirtual(): void {
+  if (this.cargandoSucursales || !this.atencionVirtualDisponible) return;
+  this.modalidad = 1;
+  this.sucursalSeleccionada = null;
+  this.continuarDesdeModalidad();
+}
+
+private continuarDesdeModalidad(): void {
   this.limpiarCupoSobreturnos();
-
-
-
-  this.sucursalSeleccionada =
-
-    sucursal;
-
-
-
   this.fechaSeleccionada = '';
-
-
-
-  this.horaSeleccionada = '';
-
-
-
-  this.horasDisponibles = [];
-
-
-
-  this.pasoActual =
-
-    'fecha';
-
-
-
+  this.pasoActual = 'fecha';
   this.cargarPrestaciones();
-  this.cargarHorariosParaTurno();
-
+  this.horariosFiltrados = this.horariosProfesional.filter(h =>
+    h.profesionalEspecialidadId === this.especialidadSeleccionada?.id &&
+    (this.modalidad === 1 || h.sucursalId === this.sucursalSeleccionada?.sucursalId));
+  this.cargandoHorarios = false;
+  this.mesActual = new Date();
+  this.generarCalendario();
 }
-
-
-
-cargarHorariosParaTurno(): void {
-
-
-
-  const profesionalId =
-
-    this.obtenerProfesionalId();
-
-
-
-  if (
-
-    !profesionalId ||
-
-    !this.especialidadSeleccionada ||
-
-    !this.sucursalSeleccionada
-
-  ) {
-
-
-
-    return;
-
-  }
-
-
-
-const especialidadId = this.especialidadSeleccionada.id;
-const sucursalId = this.sucursalSeleccionada.sucursalId;
-const vigente = () => this.obtenerProfesionalId() === profesionalId && this.especialidadSeleccionada?.id === especialidadId && this.sucursalSeleccionada?.sucursalId === sucursalId;
-this.horasDisponibles = [];
-this.cargandoHorarios = true;
-
-
-
-  this.profesionalService
-
-    .obtenerHorariosParaReserva(profesionalId)
-
-    .subscribe({
-
-
-
-      next: (
-
-        horarios: HorarioProfesional[]
-
-      ) => {
-        if (!vigente()) return;
-
-
-
-        this.horariosProfesional =
-
-          horarios ?? [];
-
-
-
-        /*
-
-         * Nos quedamos solamente con los
-
-         * horarios que corresponden al turno
-
-         * que estamos armando.
-
-         */
-
-        this.horariosFiltrados =
-
-          this.horariosProfesional.filter(
-
-            horario =>
-
-
-
-              horario.profesionalOrganizacionId
-
-                === profesionalId
-
-
-
-              &&
-
-
-
-              horario.profesionalEspecialidadId
-
-                === this.especialidadSeleccionada!.id
-
-
-
-              &&
-
-
-
-              horario.sucursalId
-
-                === this.sucursalSeleccionada!.sucursalId
-
-          );
-
-
-
-        this.cargandoHorarios =
-
-          false;
-
-
-
-        this.mesActual =
-
-          new Date();
-
-
-
-        this.generarCalendario();
-
-
-
-        if (
-
-          this.horariosFiltrados.length === 0
-
-        ) {
-
-
-
-          this.alertaService.warning(
-
-            'Sin horarios configurados',
-
-            'El profesional no tiene horarios configurados para esta especialidad y sucursal.'
-
-          );
-
-        }
-
-      },
-
-
-
-      error: (error: any) => {
-
-
-
-        this.cargandoHorarios =
-
-          false;
-
-
-
-        console.error(
-
-          'Error cargando horarios:',
-
-          error
-
-        );
-
-
-
-        this.alertaService.error(
-
-          'No se pudieron cargar los horarios',
-
-          'No pudimos obtener la agenda configurada del profesional.'
-
-        );
-
-      }
-
-    });
-
-}
-
 
 
 generarCalendario(): void {
@@ -3426,76 +3177,59 @@ seleccionarFechaCalendario(
 
 generarHorasDisponibles(): void {
   const peticion = ++this.peticionAgenda;
+  this.horasDisponibles = [];
+  this.slotsPorHora = {};
+  this.errorSlots = false;
+  this.cargandoSlots = false;
+  if (!this.fechaSeleccionada || !this.especialidadSeleccionada) return;
   const profesionalId = this.obtenerProfesionalId();
-  if (!this.fechaSeleccionada || !this.especialidadSeleccionada || !profesionalId) {
-    this.horasDisponibles = [];
-    return;
-  }
-  const fechaConsultada = this.fechaSeleccionada;
-  const prestacionConsultada = this.prestacionSeleccionadaId;
-  const duracion = this.duracionActual;
-  if (!Number.isInteger(duracion) || duracion <= 0) {
-    this.horasDisponibles = [];
-    this.cargandoHorarios = false;
-    return;
-  }
-  const diaSemana = this.convertirDiaSemana(this.parseFechaLocal(fechaConsultada));
-  const horariosDia = this.horariosFiltrados.filter(h => h.diaSemana === diaSemana);
-  this.cargandoHorarios = true;
- this.turnosService.obtenerOcupacionGlobal(
-  profesionalId,
-  fechaConsultada
-).subscribe({
-    next: (response: any) => {
-      if (peticion !== this.peticionAgenda || this.fechaSeleccionada !== fechaConsultada ||
-          this.prestacionSeleccionadaId !== prestacionConsultada ||
-          this.obtenerProfesionalId() !== profesionalId) return;
-   const turnos: {
-  horaInicio: string;
-  horaFin: string;
-}[] = response;
-
-const ocupados = turnos
-  .map(t => ({
-    inicio: this.horaAMinutos(this.normalizarHora(t.horaInicio)),
-    fin: this.horaAMinutos(this.normalizarHora(t.horaFin))
-  }))
-  .filter(x => x.fin > x.inicio)
-  .sort((a, b) => a.inicio - b.inicio);
-      const slots = new Set<string>();
-      for (const horario of horariosDia) {
-        const desde = this.horaAMinutos(horario.horaInicio);
-        const hasta = this.horaAMinutos(horario.horaFin);
-        let cursor = desde;
-        const bloques: Array<{ inicio: number; fin: number }> = [];
-        for (const turno of ocupados) {
-          if (turno.fin <= desde || turno.inicio >= hasta) continue;
-          const ocupadoDesde = Math.max(turno.inicio, desde);
-          const ocupadoHasta = Math.min(turno.fin, hasta);
-          if (ocupadoDesde > cursor) bloques.push({ inicio: cursor, fin: ocupadoDesde });
-          cursor = Math.max(cursor, ocupadoHasta);
-          if (cursor >= hasta) break;
-        }
-        if (cursor < hasta) bloques.push({ inicio: cursor, fin: hasta });
-        for (const bloque of bloques) {
-          for (let minuto = bloque.inicio; minuto + duracion <= bloque.fin; minuto += duracion) {
-            const hora = this.minutosAHora(minuto);
-            if (this.esHorarioReservable(fechaConsultada, hora)) slots.add(hora);
-          }
-        }
+  const sucursalId = this.modalidad === 1 ? null : this.sucursalSeleccionada?.sucursalId;
+  if (!profesionalId || (this.modalidad === 0 && !sucursalId)) return;
+  const filtro = {
+    profesionalOrganizacionId: profesionalId,
+    especialidadId: this.especialidadSeleccionada.especialidadId,
+    sucursalId: sucursalId ?? null,
+    modalidad: this.modalidad,
+    profesionalMotivoConsultaId: this.prestacionSeleccionadaId,
+    fecha: this.fechaSeleccionada
+  };
+  const vigente = () => peticion === this.peticionAgenda && this.pasoActual === 'fecha' &&
+    this.fechaSeleccionada === filtro.fecha &&
+    this.obtenerProfesionalId() === filtro.profesionalOrganizacionId &&
+    this.especialidadSeleccionada?.especialidadId === filtro.especialidadId &&
+    this.modalidad === filtro.modalidad &&
+    (this.modalidad === 1 ? null : this.sucursalSeleccionada?.sucursalId) === filtro.sucursalId &&
+    this.prestacionSeleccionadaId === filtro.profesionalMotivoConsultaId;
+  this.cargandoSlots = true;
+  this.turnosService.obtenerDisponibilidadAgenda(filtro).subscribe({
+    next: slots => {
+      if (!vigente()) return;
+      const porHora: Record<string, SlotAgendaInterna> = {};
+      for (const slot of slots ?? []) {
+        // DateTime local de Argentina, sin conversión a UTC.
+        const match = typeof slot.inicio === 'string' &&
+          /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(slot.inicio);
+        if (!match || match[1] !== filtro.fecha || !slot.disponible ||
+            !Number.isInteger(slot.capacidad) || !Number.isInteger(slot.cuposLibres) ||
+            slot.cuposLibres <= 0 || slot.cuposLibres > slot.capacidad) continue;
+        if (!this.esHorarioReservable(filtro.fecha, match[2])) continue;
+        porHora[match[2]] = slot;
       }
-      this.horasDisponibles = [...slots].sort();
+      this.slotsPorHora = porHora;
+      this.horasDisponibles = Object.keys(porHora).sort();
       if (!this.esSobreturno && !this.horasDisponibles.includes(this.horaSeleccionada)) this.horaSeleccionada = '';
-      this.cargandoHorarios = false;
+      this.cargandoSlots = false;
     },
-    error: (error: any) => {
-      if (peticion !== this.peticionAgenda) return;
-      console.error('Error calculando agenda interna:', error);
-      this.horasDisponibles = [];
-      this.cargandoHorarios = false;
+    error: () => {
+      if (!vigente()) return;
+      this.cargandoSlots = false;
+      this.errorSlots = true;
+      if (!this.esSobreturno) this.horaSeleccionada = '';
     }
   });
 }
+
+
 private normalizarHora(
 
   hora: string | null | undefined

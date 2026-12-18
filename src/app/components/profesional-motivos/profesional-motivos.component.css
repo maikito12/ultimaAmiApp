@@ -66,3 +66,48 @@ button:disabled { opacity: .5; cursor:not-allowed; }
 .motivo-sucursal-opcion input { flex:0 0 auto; accent-color:#17483d; width:16px; height:16px; }
 .motivo-sucursales-selector .motivo-sucursales-ayuda { margin:10px 0 0; color:#a34343; }
 @media (max-width: 720px) { .motivos-header, .motivo-item { align-items:stretch; flex-direction:column; } .motivo-form-grid { grid-template-columns:1fr; } .motivo-actions { justify-content:flex-start; } .disponibilidad-panel { padding:14px; } .disponibilidad-header, .horario-cabecera { align-items:stretch; flex-direction:column; } .franja-editable { gap:8px; } }
+
+.modalidad-tabs { display:flex; flex-wrap:wrap; gap:12px; margin:16px 0; align-items:center; }
+.modalidad-tabs label,.sede-check { display:flex; align-items:center; gap:7px; font-size:13px; }
+.modalidad-tabs input { accent-color:#17483d; }
+.cupo-input { display:grid; gap:4px; font-size:11px; margin-left:auto; }
+.cupo-input input { width:65px; box-sizing:border-box; padding:7px; border:1px solid #dce5e1; border-radius:8px; }
+.motivo-sucursales-opciones { grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+
+/* Formulario: bloques independientes por modalidad. */
+.motivo-form { padding:24px; background:#f8faf9; }
+.motivo-form h4 { font-size:17px; margin-bottom:20px; }
+.modalidad-card { margin-top:16px; border:1px solid #dce5e1; border-radius:12px; background:#fff; overflow:hidden; }
+.modalidad-card.modalidad-activa { border-color:#b8d0c4; }
+.modalidad-heading { display:flex; align-items:center; gap:12px; padding:16px; cursor:pointer; }
+.modalidad-icon { display:grid; place-items:center; flex:0 0 38px; height:38px; border-radius:10px; background:#edf5f1; color:#17483d; font-size:16px; }
+.modalidad-copy { flex:1; min-width:0; display:grid; gap:4px; }
+.modalidad-copy strong { font-size:14px; color:#073b34; }
+.modalidad-copy small,.sede-check small { font-size:12px; color:#71817c; font-weight:400; }
+.modalidad-heading > input[type=checkbox] { width:19px; height:19px; flex:0 0 19px; accent-color:#17483d; cursor:pointer; }
+.modalidad-body { padding:18px 16px; border-top:1px solid #e4ebe7; }
+.sedes-heading { margin:20px 0 12px; }
+.sedes-heading strong,.horarios-note strong { font-size:13px; color:#17483d; }
+.sedes-heading p,.horarios-note p { margin:5px 0 0; font-size:12px; line-height:1.5; color:#71817c; }
+.sedes-list { display:grid; gap:9px; }
+.sede-card { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:64px; padding:12px 14px; border:1px solid #e0e8e3; border-radius:10px; background:#fafcfb; }
+.sede-card.sede-activa { border-color:#b8d0c4; background:#f3f8f5; }
+.sede-card .sede-check { flex:1; min-width:0; gap:10px; cursor:pointer; }
+.sede-check > input[type=checkbox] { width:17px; height:17px; flex:0 0 17px; accent-color:#17483d; }
+.sede-check > span { display:grid; gap:4px; overflow-wrap:anywhere; }
+.sede-check strong { font-size:13px; color:#17483d; }
+.cupo-control { display:grid; gap:5px; flex:0 0 145px; font-size:12px; font-weight:600; color:#33443f; }
+.cupo-control input[type=number] { box-sizing:border-box; width:100%; height:40px; padding:8px 12px; border:1px solid #cdded3; border-radius:8px; background:#fff; font:inherit; font-size:14px; color:#17483d; }
+.modalidad-note,.horarios-note { display:flex; align-items:flex-start; gap:10px; background:#edf5f1; border-radius:9px; padding:12px; color:#315b4c; font-size:12px; line-height:1.5; }
+.modalidad-note { margin:14px 0 0; }
+.horarios-note { margin-top:16px; }
+.motivo-sucursales-ayuda { color:#a34343; font-size:12px; }
+@media(max-width:600px) { .motivo-form { padding:14px; } .modalidad-heading,.modalidad-body { padding:12px; } .sede-card { flex-wrap:wrap; } .cupo-control { flex:1 1 100%; } }
+
+.sede-card { flex-wrap:wrap; }
+.disponibilidad-inline { flex:1 1 100%; min-width:0; border-top:1px solid #dce5e1; padding-top:14px; margin-top:8px; }
+.inline-heading { display:flex; gap:8px; align-items:center; color:#17483d; font-size:13px; margin-bottom:10px; }
+.inline-details { border:1px solid #dce5e1; border-radius:10px; padding:12px; background:#fff; }
+.inline-details summary { cursor:pointer; font-size:13px; font-weight:600; color:#17483d; }
+.inline-dia { padding:12px 0; border-top:1px solid #e4ebe7; }
+.inline-dia:last-of-type { margin-bottom:8px; }

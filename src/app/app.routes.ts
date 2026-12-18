@@ -98,6 +98,8 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./components/dashboard/dashboard.component').then(m => m.DashboardComponent),
     canActivate: [authGuard],
+    // También ejecutar al cambiar entre pantallas hijas del panel.
+    runGuardsAndResolvers: 'always',
 
     children: [
 
@@ -198,9 +200,9 @@ export const routes: Routes = [
   path: 'red-profesional',
   loadComponent: () =>
     import(
-      './components/red-profesional/red-profesional.component'
+      './components/red-secretaria/red-profesional-acceso.component'
     ).then(
-      m => m.RedProfesionalComponent
+      m => m.RedProfesionalAccesoComponent
     )
 },
 
@@ -239,7 +241,8 @@ export const routes: Routes = [
       ).then(
         m => m.SuperAdminSuscripcionDetalleComponent
       ),
-    canActivate: [superAdminGuard]
+    canActivate: [superAdminGuard],
+    runGuardsAndResolvers: 'always'
   },
 
   // ==========================================
@@ -264,7 +267,8 @@ export const routes: Routes = [
     path: 'super-admin',
     loadComponent: () =>
       import('./components/super-admin/super-admin.component').then(m => m.SuperAdminComponent),
-    canActivate: [superAdminGuard]
+    canActivate: [superAdminGuard],
+    runGuardsAndResolvers: 'always'
   },
 
   // ==========================================

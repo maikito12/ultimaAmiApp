@@ -6,8 +6,6 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
-
-
 export type ModoAutorizacionEnlacesExternos = 0 | 1 | 2;
 
 // ==========================================

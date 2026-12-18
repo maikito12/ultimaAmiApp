@@ -5,6 +5,8 @@ import { environmentProduccion } from '../../environments/environment';
 
 
 
+export type ModalidadReserva = 0 | 1; // Presencial = 0, Virtual = 1
+
 export type EstadoDisponibilidadPublica = 'muchos' | 'pocos' | 'sin-turnos' | 'sin-atencion';
 
 export interface DisponibilidadDiaPublica {
@@ -13,6 +15,7 @@ export interface DisponibilidadDiaPublica {
   cantidadTurnos: number;
   fueraDeRango: boolean;
   horarios: string[];
+  cuposPorHorario?: Record<string, number>;
 }
 
 export interface AutorizacionesReservaPublica {
@@ -29,7 +32,8 @@ export interface AutorizacionesReservaPublica {
 export interface CrearReservaPublicaPayload {
   profesionalOrganizacionId: string;
   profesionalEspecialidadId: string;
-  sucursalId: string;
+  sucursalId: string | null;
+  modalidad?: ModalidadReserva;
   fecha: string;
   hora: string;
   nombre: string;
@@ -142,6 +146,8 @@ export interface ProfesionalReservaPublica {
   sucursales: SucursalReservaPublica[];
   obrasSociales: ObraSocialReservaPublica[];
   tieneSucursalesExternas?: boolean;
+  permitePresencial?: boolean;
+  permiteVirtual?: boolean;
 }
 
 export interface ReservaPublicaInicial {
@@ -175,17 +181,19 @@ export class ReservaPublicaService {
     slug: string,
     profesionalOrganizacionId: string,
     profesionalEspecialidadId: string,
-    sucursalId: string,
+    sucursalId: string | null,
     anio: number,
     mes: number,
-    profesionalMotivoConsultaId?: string | null
+    profesionalMotivoConsultaId?: string | null,
+    modalidad: ModalidadReserva = 0
   ): Observable<DisponibilidadMesPublica> {
     let params = new HttpParams()
       .set('profesionalOrganizacionId', profesionalOrganizacionId)
       .set('profesionalEspecialidadId', profesionalEspecialidadId)
-      .set('sucursalId', sucursalId)
+      .set('modalidad', String(modalidad))
       .set('anio', String(anio))
       .set('mes', String(mes));
+    if (sucursalId && modalidad === 0) params = params.set('sucursalId', sucursalId);
     if (profesionalMotivoConsultaId) {
       params = params.set('motivoConsultaId', profesionalMotivoConsultaId);
     }
@@ -197,12 +205,14 @@ export class ReservaPublicaService {
     slug: string,
     profesionalOrganizacionId: string,
     profesionalEspecialidadId: string,
-    sucursalId: string
+    sucursalId: string | null,
+    modalidad: ModalidadReserva = 0
   ): Observable<AutorizacionesReservaPublica> {
-    const params = new HttpParams()
+    let params = new HttpParams()
       .set('profesionalOrganizacionId', profesionalOrganizacionId)
       .set('profesionalEspecialidadId', profesionalEspecialidadId)
-      .set('sucursalId', sucursalId);
+      .set('modalidad', String(modalidad));
+    if (sucursalId && modalidad === 0) params = params.set('sucursalId', sucursalId);
     return this.http.get<AutorizacionesReservaPublica>(`${this.baseUrl}/${encodeURIComponent(slug)}/autorizaciones`, { params });
   }
 

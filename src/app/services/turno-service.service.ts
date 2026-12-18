@@ -13,6 +13,33 @@ export interface MotivoConsultaInterno {
   nombre: string;
   precio: number | null;
   duracionMinutos: number | null;
+  permitePresencial: boolean;
+  permiteVirtual: boolean;
+  precioVirtual: number | null;
+  duracionVirtualMinutos: number | null;
+  sucursalIds: string[];
+}
+
+export interface OpcionesTurnoInterno {
+  atencionVirtualHabilitada: boolean;
+  motivos: MotivoConsultaInterno[];
+}
+
+export interface SlotAgendaInterna {
+  inicio: string;
+  fin: string;
+  disponible: boolean;
+  capacidad: number;
+  cuposLibres: number;
+}
+
+export interface DisponibilidadAgendaInterna {
+  profesionalOrganizacionId: string;
+  especialidadId: string;
+  sucursalId: string | null;
+  modalidad: 0 | 1;
+  profesionalMotivoConsultaId: string | null;
+  fecha: string;
 }
 
 export interface DisponibilidadSobreturnos {
@@ -113,6 +140,21 @@ obtenerOcupacionGlobal(
       .set('profesionalOrganizacionId', profesionalOrganizacionId)
       .set('fecha', fecha);
     return this.http.get<DisponibilidadSobreturnos>(`${this.URL_BASE}/sobreturnos/disponibilidad`, { params });
+  }
+
+  obtenerOpcionesTurnoInterno(
+    profesionalOrganizacionId: string,
+    profesionalEspecialidadId: string
+  ): Observable<OpcionesTurnoInterno> {
+    const params = new HttpParams()
+      .set('profesionalOrganizacionId', profesionalOrganizacionId)
+      .set('profesionalEspecialidadId', profesionalEspecialidadId);
+    return this.http.get<OpcionesTurnoInterno>(
+      `${environmentProduccion.apiUrl}/turnos-internos/motivos/opciones`, { params });
+  }
+
+  obtenerDisponibilidadAgenda(filtro: DisponibilidadAgendaInterna): Observable<SlotAgendaInterna[]> {
+    return this.http.post<SlotAgendaInterna[]>(`${environmentProduccion.apiUrl}/Agenda/disponibilidad`, filtro);
   }
 
   // Prestaciones: centralizamos la llamada HTTP en el servicio.

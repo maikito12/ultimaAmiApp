@@ -1772,3 +1772,10 @@
 .sobreturno-panel > .sobreturno-aviso { margin: 0 12px 12px; }
 .sobreturno-error { margin-top: 8px; color: #9d3434; background: #fff1f0; }
 .summary-row .sobreturno-etiqueta { color: #895b17; background: #fbf1df; border-radius: 6px; padding: 5px 8px; }
+
+/* Modalidad y cupos del turno interno. */
+.modalidad-reserva-resumen { display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:#17483d; font-size:13px; font-weight:600; padding:12px 14px; margin:0 0 18px; background:#f1f7f3; border:1px solid #dce8e1; border-radius:12px; }
+.modalidad-reserva-resumen button { margin-left:auto; font:inherit; color:#17483d; border:0; background:transparent; cursor:pointer; text-decoration:underline; }
+.selection-card:disabled { opacity:.52; cursor:not-allowed; box-shadow:none; transform:none; }
+.time-slot { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:47px; }
+.time-slot .slot-cupos { font-size:10px; white-space:nowrap; font-weight:500; }

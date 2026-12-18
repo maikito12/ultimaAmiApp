@@ -14,6 +14,7 @@ import {
 } from '../models/paciente-vinculacion.models';
 import { environmentProduccion } from '../../environments/environment';
 
+
 @Injectable({ providedIn: 'root' })
 export class PacienteVinculacionService {
   private readonly baseUrl = `${environmentProduccion.apiUrl.replace(/\/$/, '')}/pacientes`;

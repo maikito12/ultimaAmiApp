@@ -4,10 +4,10 @@ import { Observable } from 'rxjs';
 
 import {
   DisponibilidadMesPublica,
+  ModalidadReserva,
   ReservaPublicaService
 } from './reserva-publica.service';
 import { environmentProduccion } from '../../environments/environment';
-
 
 
 
@@ -15,6 +15,7 @@ export interface MotivoPublico {
   id: string;
   nombre: string;
   precio: number | null;
+  duracionMinutos: number;
 }
 
 @Injectable({
@@ -38,7 +39,8 @@ export class ReservaMotivosPublicosService {
     slug: string,
     profesionalOrganizacionId: string,
     profesionalEspecialidadId: string,
-    sucursalId?: string
+    sucursalId?: string | null,
+    modalidad: ModalidadReserva = 0
   ): Observable<MotivoPublico[]> {
 
     let params = new HttpParams()
@@ -49,9 +51,9 @@ export class ReservaMotivosPublicosService {
       .set(
         'profesionalEspecialidadId',
         profesionalEspecialidadId
-      );
+      ).set('modalidad', String(modalidad));
 
-    if (sucursalId) {
+    if (sucursalId && modalidad === 0) {
       params = params.set(
         'sucursalId',
         sucursalId
@@ -72,10 +74,11 @@ export class ReservaMotivosPublicosService {
     slug: string,
     profesionalOrganizacionId: string,
     profesionalEspecialidadId: string,
-    sucursalId: string,
+    sucursalId: string | null,
     anio: number,
     mes: number,
-    motivoConsultaId: string | null
+    motivoConsultaId: string | null,
+    modalidad: ModalidadReserva = 0
   ): Observable<DisponibilidadMesPublica> {
 
     return this.reservaPublicaService.obtenerDisponibilidad(
@@ -85,7 +88,8 @@ export class ReservaMotivosPublicosService {
       sucursalId,
       anio,
       mes,
-      motivoConsultaId
+      motivoConsultaId,
+      modalidad
     );
   }
 }

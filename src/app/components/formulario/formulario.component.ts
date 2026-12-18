@@ -2,12 +2,11 @@ import { Component, OnInit, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { HttpClient, HttpParams } from '@angular/common/http';
 
 import { AlertaService } from '../../services/alerta.service';
-import { AutorizacionesReservaPublica, CrearReservaPublicaRespuesta, DisponibilidadDiaPublica, ReservaPublicaService } from '../../services/reserva-publica.service';
+import { AutorizacionesReservaPublica, CrearReservaPublicaRespuesta, DisponibilidadDiaPublica, ModalidadReserva, ReservaPublicaService } from '../../services/reserva-publica.service';
 import { ReservaMotivosPublicosService, MotivoPublico } from '../../services/reserva-motivos-publicos.service';
-import { environmentProduccion } from '../../../environments/environment';
+
 
 
 
@@ -91,6 +90,7 @@ interface ProfesionalReserva {
   descripcion: string | null;
   fotoUrl: string | null;
   duracionTurno: number;
+  permiteVirtual: boolean;
   sucursalIds: string[];
   sucursales: SucursalReserva[];
   obrasSociales: string[];
@@ -101,7 +101,7 @@ interface ProfesionalReserva {
 interface TurnoRapidoReserva {
   id: string;
   profesional: ProfesionalReserva;
-  sucursal: SucursalReserva;
+  sucursal: SucursalReserva | null;
   proximoTurno: string;
 }
 interface ConfiguracionReservaPublicaLocal {
@@ -228,6 +228,34 @@ export class FormularioComponent implements OnInit {
   // PROFESIONALES / SUCURSALES REALES
   // ==========================================
   cargandoProfesionales = false;
+  private peticionProfesionales = 0;
+  private peticionDisponibilidad = 0;
+  modalidad: ModalidadReserva = 0;
+  duracionDisponibilidad: number | null = null;
+  get esVirtual(): boolean { return this.modalidad === 1; }
+  get hayPresenciales(): boolean { return this.profesionales.some(p => p.sucursales.length > 0); }
+  get hayVirtuales(): boolean { return !this.modoTotem && this.profesionales.some(p => p.permiteVirtual); }
+  get destinoSeleccionado(): boolean {
+    return !!this.profesionalSeleccionado && (this.esVirtual ? this.profesionalSeleccionado.permiteVirtual && !this.modoTotem && !this.sucursalSeleccionada : !!this.sucursalSeleccionada);
+  }
+  get nombreLugarAtencion(): string { return this.esVirtual ? "Consulta online" : this.sucursalSeleccionada?.nombre ?? ""; }
+  get duracionElegida(): number | null { return this.duracionDisponibilidad ?? this.motivoSeleccionado?.duracionMinutos ?? null; }
+  cuposHora(hora: string): number | null {
+    const cupos = this.disponibilidadPorFecha[this.fechaSeleccionada]?.cuposPorHorario?.[hora];
+    return typeof cupos === "number" && cupos > 0 ? cupos : null;
+  }
+  cambiarModalidad(modalidad: ModalidadReserva): void {
+    if (this.cargandoProfesionales || this.confirmandoTurno || modalidad === this.modalidad ||
+        (modalidad === 1 && !this.hayVirtuales) || (modalidad === 0 && !this.hayPresenciales)) return;
+    this.modalidad = modalidad;
+    this.modoBusqueda = null;
+    this.profesionalSeleccionado = null;
+    this.sucursalSeleccionada = null;
+    this.turnoRapidoSeleccionado = null;
+    this.continuarComoParticular = false;
+    this.limpiarMotivos();
+    this.limpiarAutorizaciones();
+  }
   profesionales:
     ProfesionalReserva[] = [];
   sucursales:
@@ -258,14 +286,15 @@ export class FormularioComponent implements OnInit {
     this.limpiarAutorizaciones();
     const p = this.profesionalSeleccionado;
     const s = this.sucursalSeleccionada;
-    if (!p || !s || !this.slug) return;
+    if (!p || !this.destinoSeleccionado || !this.slug) return;
     const peticion = this.peticionAutorizaciones;
     this.cargandoAutorizaciones = true;
     this.reservaPublicaService.obtenerAutorizaciones(
       this.slug,
-      s.profesionalOrganizacionId || p.profesionalOrganizacionId,
-      s.profesionalEspecialidadId || p.profesionalEspecialidadId,
-      s.id
+      s?.profesionalOrganizacionId || p.profesionalOrganizacionId,
+      s?.profesionalEspecialidadId || p.profesionalEspecialidadId,
+      s?.id ?? null,
+      this.modalidad
     ).subscribe({
       next: datos => {
         if (peticion !== this.peticionAutorizaciones) return;
@@ -297,14 +326,12 @@ export class FormularioComponent implements OnInit {
     return this.motivosDisponibles.find(m => m.id === this.motivoSeleccionadoId) ?? null;
   }
   cambiarMotivo(): void {
-    this.fechaSeleccionada = '';
-    this.horaSeleccionada = '';
-    this.horariosPorFecha = {};
-    this.disponibilidadPorFecha = {};
+    this.limpiarDisponibilidad();
     if (this.pasoActual === 5) this.cargarDisponibilidad();
   }
   private limpiarMotivos(): void {
     this.peticionMotivos++;
+    this.limpiarDisponibilidad();
     this.motivosDisponibles = [];
     this.motivoSeleccionadoId = '';
     this.cargandoMotivos = false;
@@ -314,18 +341,15 @@ export class FormularioComponent implements OnInit {
     this.limpiarMotivos();
     const profesional = this.profesionalSeleccionado;
     const sucursal = this.sucursalSeleccionada;
-    if (!profesional || !sucursal || !this.slug) return;
+    if (!profesional || !this.destinoSeleccionado || !this.slug) return;
     const actual = ++this.peticionMotivos;
     this.cargandoMotivos = true;
-    // Consultamos el catálogo de ESTA sede. No necesitamos alterar la firma
-    // del servicio existente (que sigue manejando obtenerDisponibilidad).
-    const params = new HttpParams()
-      .set('profesionalOrganizacionId', sucursal.profesionalOrganizacionId || profesional.profesionalOrganizacionId)
-      .set('profesionalEspecialidadId', sucursal.profesionalEspecialidadId || profesional.profesionalEspecialidadId)
-      .set('sucursalId', sucursal.id);
-    this.http.get<MotivoPublico[]>(
-      `${environmentProduccion.apiUrl}/publico/reserva/${encodeURIComponent(this.slug)}/motivos`,
-      { params }
+    this.reservaMotivosService.obtenerMotivos(
+      this.slug,
+      sucursal?.profesionalOrganizacionId || profesional.profesionalOrganizacionId,
+      sucursal?.profesionalEspecialidadId || profesional.profesionalEspecialidadId,
+      sucursal?.id ?? null,
+      this.modalidad
     ).subscribe({
       next: motivos => {
         if (actual !== this.peticionMotivos) return;
@@ -402,8 +426,7 @@ reservaCreada:
     private route: ActivatedRoute,
     private reservaPublicaService: ReservaPublicaService,
     private reservaMotivosService: ReservaMotivosPublicosService,
-    private alertaService: AlertaService,
-    private http: HttpClient
+    private alertaService: AlertaService
   ) {}
   // ==========================================
   // INIT
@@ -485,6 +508,7 @@ reservaCreada:
       this.sucursales = [];
       return;
     }
+    const peticion = ++this.peticionProfesionales;
     this.cargandoProfesionales = true;
     this.profesionales = [];
     this.sucursales = [];
@@ -495,6 +519,7 @@ reservaCreada:
       )
       .subscribe({
         next: data => {
+          if (peticion !== this.peticionProfesionales) return;
           this.profesionales =
             data.map(profesional => {
               const sucursales:
@@ -541,6 +566,7 @@ reservaCreada:
                   profesional.fotoUrl,
                 duracionTurno:
                   profesional.duracionTurno,
+                permiteVirtual: !this.modoTotem && profesional.permiteVirtual === true,
                 sucursalIds:
                   sucursales.map(
                     sucursal => sucursal.id
@@ -558,7 +584,7 @@ reservaCreada:
           // Solo sede física del tótem para evitar elegir otra sede.
             if (this.modoTotem && this.sucursalTotemId) {
               this.profesionales = this.profesionales
-                .filter(p => p.sucursalIds.includes(this.sucursalTotemId))
+                .filter(p => p.sucursales.some(s => s.id === this.sucursalTotemId && !s.esExterna))
                 .map(p => ({
                   ...p,
                   sucursalIds: [this.sucursalTotemId],
@@ -594,9 +620,12 @@ reservaCreada:
             Array.from(
               mapaSucursales.values()
             );
+          if (!this.hayPresenciales && this.hayVirtuales) this.modalidad = 1;
+          else if (!this.hayVirtuales) this.modalidad = 0;
           this.cargandoProfesionales = false;
         },
         error: error => {
+          if (peticion !== this.peticionProfesionales) return;
           console.error(
             'Error cargando profesionales:',
             error
@@ -637,63 +666,8 @@ get horariosDisponiblesFechaSeleccionada():
 private obtenerHorariosValidos(
   fecha: string
 ): string[] {
-  const horarios =
-    this.horariosPorFecha[
-      fecha
-    ]
-    ??
-    [];
-  const ahora =
-    new Date();
-  const hoy =
-    this.formatearFechaIso(
-      ahora
-    );
-  // ========================================
-  // FECHA PASADA
-  // ========================================
-  if (
-    fecha < hoy
-  ) {
-    return [];
-  }
-  // ========================================
-  // FECHA FUTURA
-  // ========================================
-  if (
-    fecha > hoy
-  ) {
-    return horarios;
-  }
-  // ========================================
-  // HOY
-  // QUITAMOS HORARIOS QUE YA PASARON
-  // ========================================
-  return horarios.filter(
-    hora => {
-      const [
-        horas,
-        minutos
-      ] =
-        hora
-          .split(':')
-          .map(Number);
-      const horarioTurno =
-        new Date(
-          ahora.getFullYear(),
-          ahora.getMonth(),
-          ahora.getDate(),
-          horas,
-          minutos,
-          0,
-          0
-        );
-      return (
-        horarioTurno >
-        ahora
-      );
-    }
-  );
+  const info = this.disponibilidadPorFecha[fecha];
+  return info && !info.fueraDeRango ? (this.horariosPorFecha[fecha] ?? []) : [];
 }
   get tituloPasoActual(): string {
     return (
@@ -738,7 +712,8 @@ get porcentajeProgreso(): number {
       .filter(
         profesional =>
           profesional.especialidadId ===
-          this.especialidadSeleccionada!.id
+          this.especialidadSeleccionada!.id &&
+          (this.esVirtual ? profesional.permiteVirtual : profesional.sucursales.length > 0)
       );
   }
   get sucursalesFiltradas():
@@ -772,6 +747,8 @@ get porcentajeProgreso(): number {
       );
   }
   get turnosRapidos(): TurnoRapidoReserva[] {
+    if (this.esVirtual) return this.profesionalesFiltrados.map(profesional =>
+      ({id: profesional.id + '-virtual', profesional, sucursal: null, proximoTurno: 'Ver disponibilidad'}));
     return this.profesionalesFiltrados.flatMap(profesional =>
       profesional.sucursales.map(sucursal => ({id: `${profesional.id}-${sucursal.id}`, profesional, sucursal, proximoTurno: 'Ver disponibilidad'})));
   }
@@ -792,16 +769,14 @@ get porcentajeProgreso(): number {
   }
   get sucursalesProfesionalSeleccionado():
     SucursalReserva[] {
-    if (!this.profesionalSeleccionado) {
+    if (!this.profesionalSeleccionado || this.esVirtual) {
       return [];
     }
     return this.profesionalSeleccionado
       .sucursales;
   }
   get puedeContinuarPaso4(): boolean {
-    const seleccionCompleta =
-      !!this.profesionalSeleccionado &&
-      !!this.sucursalSeleccionada;
+    const seleccionCompleta = this.destinoSeleccionado;
     if (!seleccionCompleta) {
       return false;
     }
@@ -1017,7 +992,7 @@ private crearDiaCalendario(
     dia: DiaCalendarioReserva
   ): void {
     if (
-      !dia.perteneceMesActual ||
+      this.cargandoDisponibilidad || !dia.perteneceMesActual ||
       !dia.disponible
     ) {
       return;
@@ -1028,6 +1003,7 @@ private crearDiaCalendario(
     this.guiarAlPaciente('reserva-horarios-disponibles', 5);
   }
   elegirHoraConGuia(hora: string): void {
+    if (this.cargandoDisponibilidad || !this.horariosDisponiblesFechaSeleccionada.includes(hora)) return;
     this.horaSeleccionada = hora;
     this.guiarAlPaciente('reserva-revisar-turno', 5);
   }
@@ -1042,6 +1018,7 @@ private crearDiaCalendario(
   cambiarMes(
     delta: number
   ): void {
+    if (this.cargandoDisponibilidad || this.confirmandoTurno) return;
     this.mesActual += delta;
     if (this.mesActual < 0) {
       this.mesActual = 11;
@@ -1137,7 +1114,8 @@ continuar(): void {
     this.pasoActual === 5 &&
     (
       !this.fechaSeleccionada ||
-      !this.horaSeleccionada
+      !this.horaSeleccionada || this.cargandoDisponibilidad ||
+      !this.horariosDisponiblesFechaSeleccionada.includes(this.horaSeleccionada)
     )
   ) {
     this.mostrarError(
@@ -1167,15 +1145,18 @@ continuar(): void {
   }
 }
   volver(): void {
+    if (this.confirmandoTurno) return;
     if (this.pasoActual > 1) {
       this.limpiarAutorizaciones();
       this.pasoActual--;
+      if (this.pasoActual < 5) this.limpiarDisponibilidad();
       this.irArriba();
     }
   }
   irAPaso(
     numero: number
   ): void {
+    if (this.confirmandoTurno) return;
     if (
       numero >=
       this.pasoActual
@@ -1184,6 +1165,7 @@ continuar(): void {
     }
     this.limpiarAutorizaciones();
     this.pasoActual = numero;
+    if (numero < 5) this.limpiarDisponibilidad();
     this.irArriba();
   }
   // ==========================================
@@ -1194,6 +1176,8 @@ continuar(): void {
   ): void {
     this.especialidadSeleccionada =
       especialidad;
+    this.modalidad = 0;
+    this.limpiarAutorizaciones();
     this.modoBusqueda = null;
     this.profesionalSeleccionado = null;
     this.sucursalSeleccionada = null;
@@ -1210,6 +1194,7 @@ continuar(): void {
   seleccionarModoBusqueda(
     modo: ModoBusqueda
   ): void {
+    if (this.cargandoProfesionales || !this.profesionalesFiltrados.length || (this.esVirtual && modo === "sucursal")) return;
     if (
       modo === 'profesional' &&
       !this.configuracionPublica
@@ -1268,6 +1253,11 @@ continuar(): void {
     this.limpiarMotivos();
     this.fechaSeleccionada = '';
     this.horaSeleccionada = '';
+    if (this.esVirtual) {
+      this.cargarMotivos();
+      this.guiarTrasSeleccionProfesional();
+      return;
+    }
     const sucursales =
       profesional.sucursales;
     if (sucursales.length === 1) {
@@ -1280,6 +1270,7 @@ continuar(): void {
   seleccionarSucursalProfesional(
     sucursal: SucursalReserva
   ): void {
+    if (this.esVirtual) return;
     this.continuarComoParticular = false;
     this.sucursalSeleccionada =
       sucursal;
@@ -1295,6 +1286,7 @@ continuar(): void {
   seleccionarSucursal(
     sucursal: SucursalReserva
   ): void {
+    if (this.esVirtual) return;
     this.sucursalSeleccionada =
       sucursal;
     this.profesionalSeleccionado = null;
@@ -1321,6 +1313,7 @@ continuar(): void {
   nombresSucursalesProfesional(
     profesional: ProfesionalReserva
   ): string {
+    if (this.esVirtual) return "Consulta online";
     return profesional.sucursales
       .map(
         sucursal =>
@@ -1366,6 +1359,7 @@ continuar(): void {
     ) {
       return true;
     }
+    if (this.esVirtual) return profesional.obrasSocialesDetalle.some(o => o.nombre.trim().toLowerCase() === cobertura.toLowerCase());
     return (this.profesionalSeleccionado?.id === profesional.id && this.sucursalSeleccionada ? !!this.coberturaDestino : profesional.sucursales.some(s => (s.obrasSociales ?? profesional.obrasSocialesDetalle).some(o => o.nombre.trim().toLowerCase() === cobertura.toLowerCase())));
   }
   get tieneCoberturaPaciente(): boolean {
@@ -1412,7 +1406,7 @@ continuar(): void {
     }
   }
 confirmarTurno(): void {
-  if (this.cargandoAutorizaciones) return;
+  if (this.cargandoAutorizaciones || this.cargandoDisponibilidad) return;
   const autorizaciones = this.autorizaciones;
   const autorizaCumpleanos = false;
   // Solo registra la solicitud pendiente; no concede acceso clínico.
@@ -1423,8 +1417,8 @@ confirmarTurno(): void {
     this.mostrarError('Seleccioná un tipo de consulta antes de confirmar.');
     return;
   }
-  if (this.modoTotem && this.sucursalTotemId &&
-      this.sucursalSeleccionada?.id && this.sucursalSeleccionada.id !== this.sucursalTotemId) {
+  if (this.modoTotem && (this.esVirtual || (this.sucursalTotemId &&
+      this.sucursalSeleccionada?.id !== this.sucursalTotemId))) {
     this.mostrarError('Este tótem solo permite reservar en su sucursal.');
     return;
   }
@@ -1442,19 +1436,19 @@ confirmarTurno(): void {
   if (
     !this.profesionalSeleccionado
     ||
-    !this.sucursalSeleccionada
+    !this.destinoSeleccionado
     ||
     !this.fechaSeleccionada
     ||
-    !this.horaSeleccionada
+    !this.horaSeleccionada || !this.horariosDisponiblesFechaSeleccionada.includes(this.horaSeleccionada)
   ) {
     this.mostrarError(
       'Faltan datos para confirmar el turno.'
     );
     return;
   }
-  const profesionalOrganizacionId = this.sucursalSeleccionada.profesionalOrganizacionId || this.profesionalSeleccionado.profesionalOrganizacionId;
-  const profesionalEspecialidadId = this.sucursalSeleccionada.profesionalEspecialidadId || this.profesionalSeleccionado.profesionalEspecialidadId;
+  const profesionalOrganizacionId = this.sucursalSeleccionada?.profesionalOrganizacionId || this.profesionalSeleccionado.profesionalOrganizacionId;
+  const profesionalEspecialidadId = this.sucursalSeleccionada?.profesionalEspecialidadId || this.profesionalSeleccionado.profesionalEspecialidadId;
   if (
     !profesionalOrganizacionId
     ||
@@ -1473,8 +1467,8 @@ confirmarTurno(): void {
       {
         profesionalOrganizacionId,
         profesionalEspecialidadId,
-        sucursalId:
-          this.sucursalSeleccionada.id,
+        modalidad: this.modalidad,
+        sucursalId: this.esVirtual ? null : this.sucursalSeleccionada?.id ?? null,
         fecha:
           this.fechaSeleccionada,
         hora:
@@ -1576,6 +1570,11 @@ aceptaCondicionesReservaYPrivacidad:
           'No se pudo reservar',
           mensaje
         );
+        if (error?.status === 409) {
+          this.pasoActual = 5;
+          this.limpiarAutorizaciones();
+          this.cargarDisponibilidad();
+        }
       },
       complete: () => {
         this.confirmandoTurno =
@@ -1586,8 +1585,20 @@ aceptaCondicionesReservaYPrivacidad:
 // ==========================================
 // DISPONIBILIDAD REAL
 // ==========================================
+private limpiarDisponibilidad(): void {
+  this.peticionDisponibilidad++;
+  this.fechaSeleccionada = "";
+  this.horaSeleccionada = "";
+  this.horariosPorFecha = {};
+  this.disponibilidadPorFecha = {};
+  this.duracionDisponibilidad = null;
+  this.cargandoDisponibilidad = false;
+}
 private cargarDisponibilidad():
   void {
+  const peticion = ++this.peticionDisponibilidad;
+  this.cargandoDisponibilidad = false;
+  this.duracionDisponibilidad = null;
   // ========================================
   // VALIDAMOS LA SELECCIÓN
   // ========================================
@@ -1596,7 +1607,7 @@ private cargarDisponibilidad():
     ||
     !this.profesionalSeleccionado
     ||
-    !this.sucursalSeleccionada
+    !this.destinoSeleccionado
   ) {
     this.horariosPorFecha =
       {};
@@ -1605,16 +1616,15 @@ private cargarDisponibilidad():
     this.generarCalendario();
     return;
   }
-  const profesionalOrganizacionId = this.sucursalSeleccionada.profesionalOrganizacionId || this.profesionalSeleccionado.profesionalOrganizacionId;
-  const profesionalEspecialidadId = this.sucursalSeleccionada.profesionalEspecialidadId || this.profesionalSeleccionado.profesionalEspecialidadId;
-  const sucursalId =
-    this.sucursalSeleccionada.id;
+  const profesionalOrganizacionId = this.sucursalSeleccionada?.profesionalOrganizacionId || this.profesionalSeleccionado.profesionalOrganizacionId;
+  const profesionalEspecialidadId = this.sucursalSeleccionada?.profesionalEspecialidadId || this.profesionalSeleccionado.profesionalEspecialidadId;
+  const sucursalId = this.esVirtual ? null : this.sucursalSeleccionada?.id ?? null;
   if (
     !profesionalOrganizacionId
     ||
     !profesionalEspecialidadId
     ||
-    !sucursalId
+    (!this.esVirtual && !sucursalId)
   ) {
     this.mostrarError(
       'No se pudo identificar correctamente la agenda seleccionada.'
@@ -1648,13 +1658,16 @@ private cargarDisponibilidad():
       sucursalId,
       this.anioActual,
       mesBackend,
-      this.motivoSeleccionadoId || null
+      this.motivoSeleccionadoId || null,
+      this.modalidad
     )
     .subscribe({
       // ======================================
       // RESPUESTA CORRECTA
       // ======================================
       next: respuesta => {
+        if (peticion !== this.peticionDisponibilidad) return;
+        this.duracionDisponibilidad = respuesta.duracionTurno;
         const horarios:
           Record<string, string[]> =
           {};
@@ -1687,6 +1700,7 @@ private cargarDisponibilidad():
       // ERROR
       // ======================================
       error: error => {
+        if (peticion !== this.peticionDisponibilidad) return;
         // MUY IMPORTANTE:
         // complete NO se ejecuta
         // cuando entra por error.
@@ -1739,6 +1753,7 @@ private cargarDisponibilidad():
       // TERMINÓ CORRECTAMENTE
       // ======================================
       complete: () => {
+        if (peticion !== this.peticionDisponibilidad) return;
         this.cargandoDisponibilidad =
           false;
       }
@@ -1841,7 +1856,7 @@ private guiarAlPaciente(destinoId: string, pasoEsperado: number): void {
 // si corresponde. Si no, se dirige al motivo o al botón Continuar.
 private guiarTrasSeleccionProfesional(): void {
   if (this.pasoActual !== 4 || !this.profesionalSeleccionado) return;
-  if (!this.sucursalSeleccionada) {
+  if (!this.destinoSeleccionado) {
     this.guiarAlPaciente('reserva-elegir-sucursal', 4);
     return;
   }

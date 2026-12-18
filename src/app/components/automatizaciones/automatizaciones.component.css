@@ -8053,3 +8053,13 @@ button {
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* Elección de estilo y vista previa por modalidad. */
+.auto-estilo { margin: 0 0 22px; }
+.auto-estilo > strong, .auto-formato-label { display:block; color:#17483d; font-size:13px; margin:0 0 10px; }
+.auto-estilo-legacy,.auto-modalidad-nota { font-size:12px; line-height:1.5; color:#71817c; margin:0 0 12px; }
+.auto-modalidad-vista { display:flex; gap:4px; padding:4px; background:#eef4f1; border-radius:10px; margin:12px 0 8px; }
+.auto-modalidad-vista button { flex:1; font:inherit; font-size:12px; font-weight:600; padding:9px 6px; border:1px solid transparent; color:#61786b; border-radius:7px; background:transparent; cursor:pointer; }
+.auto-modalidad-vista button.selected { background:#fff; border-color:#d9e5de; color:#17483d; box-shadow:0 1px 2px #17483d0b; }
+
+.wa-template-update-button { margin-top: 0.65rem; }

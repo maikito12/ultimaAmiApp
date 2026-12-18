@@ -77,6 +77,11 @@ interface DiaSemanaAgenda {
 
 
 
+interface GrupoAgenda {
+  turnos: any[];
+  principal: any;
+}
+
 interface ProfesionalFiltro {
 
 
@@ -2860,6 +2865,85 @@ if (
 
 
 
+  private listaGruposAgenda?: any[];
+  private gruposAgenda: GrupoAgenda[] = [];
+  private gruposAgendaPorFecha = new Map<string, GrupoAgenda[]>();
+
+  private actualizarGruposAgenda(): void {
+    if (this.listaGruposAgenda === this.turnosFiltrados) return;
+    this.listaGruposAgenda = this.turnosFiltrados;
+    const porClave = new Map<string, GrupoAgenda>();
+    this.gruposAgenda = [];
+    this.gruposAgendaPorFecha.clear();
+
+    for (const turno of this.turnosFiltrados) {
+      const fecha = this.obtenerFechaTurno(turno);
+      // Nunca agrupar por nombre ni solo por hora. Un sobreturno o cancelado
+      // se muestra por separado; una videollamada siempre es individual.
+      const compatible = !this.esVirtual(turno) &&
+        (turno.modalidad === 0 || turno.modalidad === '0' ||
+         String(turno.modalidad).toLowerCase() === 'presencial') &&
+        turno.esSobreturno !== true &&
+        this.normalizarEstado(turno.estado) !== 'cancelado' &&
+        turno.profesionalOrganizacionId && turno.profesionalEspecialidadId &&
+        turno.sucursalId && turno.profesionalMotivoConsultaId &&
+        turno.horaInicio && turno.horaFin;
+      const clave = compatible ? JSON.stringify([
+        fecha, turno.profesionalOrganizacionId, turno.profesionalEspecialidadId,
+        turno.sucursalId, turno.profesionalMotivoConsultaId,
+        turno.horaInicio, turno.horaFin
+      ]) : null;
+      const existente = clave ? porClave.get(clave) : undefined;
+      if (existente) {
+        existente.turnos.push(turno);
+        continue;
+      }
+      const grupo: GrupoAgenda = { principal: turno, turnos: [turno] };
+      if (clave) porClave.set(clave, grupo);
+      this.gruposAgenda.push(grupo);
+      const dia = this.gruposAgendaPorFecha.get(fecha);
+      if (dia) dia.push(grupo);
+      else this.gruposAgendaPorFecha.set(fecha, [grupo]);
+    }
+  }
+
+  get gruposTabla(): GrupoAgenda[] {
+    this.actualizarGruposAgenda();
+    return this.gruposAgenda;
+  }
+
+  obtenerGruposDia(fecha: string): GrupoAgenda[] {
+    this.actualizarGruposAgenda();
+    return this.gruposAgendaPorFecha.get(fecha) ?? [];
+  }
+
+  esVirtual(turno: any): boolean {
+    return turno?.modalidad === 1 || turno?.modalidad === '1' ||
+      String(turno?.modalidad).toLowerCase() === 'virtual';
+  }
+
+  mostrarCupos(turno: any): boolean {
+    return !this.esVirtual(turno) && turno?.esSobreturno !== true &&
+      this.normalizarEstado(turno?.estado) !== 'cancelado' &&
+      (Number(turno?.capacidad) > 1 || Number(turno?.cuposOcupados) > 1);
+  }
+
+  obtenerRangoHora(turno: any): string {
+    const inicio = this.obtenerHora(turno);
+    const fin = String(turno?.horaFin ?? '').slice(0, 5);
+    return fin ? inicio + ' – ' + fin : inicio;
+  }
+
+  obtenerEnlaceVirtual(turno: any): string | null {
+    if (!this.esVirtual(turno) || !turno?.enlaceVideollamada) return null;
+    if (!['confirmado', 'ensala', 'enatencion'].includes(this.normalizarEstado(turno.estado)))
+      return null;
+    try {
+      const url = new URL(turno.enlaceVideollamada);
+      return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+    } catch { return null; }
+  }
+
   private listaAgrupada?: any[];
   private readonly turnosPorFecha = new Map<string, any[]>();
   private readonly diaVacio: any[] = [];
@@ -4298,6 +4382,7 @@ if (
 
     return (
 
+      !this.esVirtual(turno) &&
       this.normalizarEstado(
 
         turno?.estado
@@ -4336,6 +4421,9 @@ if (
 
     return (
 
+      (this.esVirtual(turno) && estado === 'confirmado' &&
+        this.esProfesional && !!this.profesionalOrganizacionId &&
+        this.obtenerProfesionalOrganizacionId(turno) === this.profesionalOrganizacionId) ||
       estado ===
 
         'ensala' ||
@@ -4992,7 +5080,7 @@ puedeNoAsistio(
     estado: any
 
   ): string {
-    if (estado === '8') return 'finalizadoautomaticamente';
+    if (typeof estado === 'string' && /^\d+$/.test(estado.trim())) estado = Number(estado);
 
 
 

@@ -3,11 +3,12 @@
     <div class="page-heading">
       <span class="eyebrow">COMUNIDAD PROFESIONAL</span>
       <h1>Red profesional</h1>
-      <p>Conectá y colaborá con otros profesionales de salud.</p>
+      <p>Conectá con profesionales y sus equipos de salud.</p>
     </div>
     <button *ngIf="perfil?.nickname" type="button" class="button button-secondary" (click)="seleccionarPestana('perfil')">⚙ Mi perfil en la red</button>
   </header>
   <div class="notice error" *ngIf="error" role="alert">{{ error }} <button *ngIf="!perfil && !cargando" class="button button-secondary" (click)="cargar()">Reintentar</button></div>
+  <div class="notice error" *ngIf="errorSecretaria" role="status">{{errorSecretaria}} <button class="button button-secondary" (click)="recargarSecretarias()">Reintentar</button></div>
   <div class="state-card" *ngIf="cargando">Cargando tu red profesional...</div>
   <ng-container *ngIf="!cargando && perfil as p">
     <section class="profile-card" *ngIf="p.nickname">
@@ -16,7 +17,7 @@
       <span class="visibility" [class.visible]="p.visibleEnRed">{{ p.visibleEnRed ? 'Perfil visible' : 'Perfil oculto' }}</span>
     </section>
     <nav class="red-tabs" *ngIf="p.nickname" aria-label="Red profesional">
-      <button type="button" [class.active]="pestana === 'mensajes'" (click)="seleccionarPestana('mensajes')">Mensajes <span *ngIf="sinLeer">{{ sinLeer }}</span></button>
+      <button type="button" [class.active]="pestana === 'mensajes'" (click)="seleccionarPestana('mensajes')">Mensajes <span *ngIf="sinLeerTotal">{{ sinLeerTotal }}</span></button>
       <button type="button" [class.active]="pestana === 'contactos'" (click)="seleccionarPestana('contactos')">Contactos <span>{{ contactos.length }}</span></button>
       <button type="button" [class.active]="pestana === 'solicitudes'" (click)="seleccionarPestana('solicitudes')">Solicitudes <span *ngIf="recibidas.length">{{ recibidas.length }}</span></button>
       <button type="button" [class.active]="pestana === 'explorar'" (click)="seleccionarPestana('explorar')">Explorar</button>
@@ -43,9 +44,9 @@
         <button type="submit" class="button button-primary" [disabled]="!puedeGuardar">{{ guardando ? 'Guardando...' : 'Guardar perfil' }}</button>
       </form>
       <div class="blocked-section" *ngIf="p.nickname">
-        <h2>Profesionales bloqueados</h2>
-        <p *ngIf="!bloqueados.length">No tenés profesionales bloqueados.</p>
-        <article class="person-row" *ngFor="let b of bloqueados"><div class="person-copy"><strong>{{ b.nombrePublico || b.nickname || 'Profesional' }}</strong><p *ngIf="b.nickname">&#64;{{ b.nickname }}</p></div><button type="button" class="button button-secondary" [disabled]="operando" (click)="desbloquear(b.profesionalId)">Desbloquear</button></article>
+        <h2>Contactos bloqueados</h2>
+        <p *ngIf="!bloqueados.length">No tenés contactos bloqueados.</p>
+        <article class="person-row" *ngFor="let b of bloqueados"><div class="person-copy"><strong>{{ b.nombrePublico || b.nickname || 'Profesional' }}</strong><p *ngIf="subtitulo(b)">{{subtitulo(b)}}</p></div><button type="button" class="button button-secondary" [disabled]="operando" (click)="desbloquear(b.profesionalId)">Desbloquear</button></article>
       </div>
     </section>
     <ng-container *ngIf="p.nickname">
@@ -57,22 +58,22 @@
           <p *ngIf="!cargandoChat && !chatsFiltrados.length">No hay conversaciones para mostrar.</p>
           <button type="button" class="chat-item" *ngFor="let c of chatsFiltrados; trackBy: porId" [class.seleccionado]="activa?.id === c.id" (click)="abrirChat(c)" [disabled]="enviandoChat">
             <ng-container *ngTemplateOutlet="fotoChat; context: {$implicit: c.profesional}"></ng-container>
-            <div class="chat-item-copy"><strong>{{ c.profesional.nombrePublico || c.profesional.nickname }}</strong><small [class.chat-escribiendo-texto]="estaEscribiendo(c.id)">{{ estaEscribiendo(c.id) ? 'Escribiendo...' : resumenMensaje(c.ultimoMensaje) }}</small></div>
+            <div class="chat-item-copy"><strong>{{ c.profesional.nombrePublico || c.profesional.nickname }}</strong><small *ngIf="esSecretariaId(c.id)">{{subtitulo(c.profesional)}}<ng-container *ngIf="c.profesional.nickname"> · &#64;{{c.profesional.nickname}}</ng-container></small><small [class.chat-escribiendo-texto]="estaEscribiendo(c.id)">{{ estaEscribiendo(c.id) ? 'Escribiendo...' : resumenMensaje(c.ultimoMensaje) }}</small></div>
             <div class="chat-meta"><small>{{ c.ultimoMensajeAt | date:'HH:mm' }}</small><span class="chat-badge" *ngIf="c.mensajesSinLeer">{{ c.mensajesSinLeer }}</span></div>
           </button>
         </aside>
         <div class="chat-main">
           <div class="notice error" *ngIf="errorChat">{{ errorChat }} <button class="button button-secondary" (click)="refrescarChat()">Reintentar</button></div>
-          <div class="chat-vacio" *ngIf="!activa"><div class="empty-icon">✉</div><h2>Conversaciones profesionales</h2><p>Elegí una conversación o iniciá un chat desde tus contactos.</p></div>
+          <div class="chat-vacio" *ngIf="!activa"><div class="empty-icon">✉</div><h2>Conversaciones</h2><p>Elegí una conversación o iniciá un chat desde tus contactos.</p></div>
           <ng-container *ngIf="activa as c">
-            <header class="chat-header"><button class="button button-secondary chat-volver" (click)="cerrarChat()" aria-label="Volver a conversaciones">‹</button><ng-container *ngTemplateOutlet="fotoChat; context: {$implicit: c.profesional}"></ng-container><div class="person-copy"><strong>{{ c.profesional.nombrePublico || c.profesional.nickname }}</strong><p *ngIf="estaEscribiendo(c.id)" class="chat-escribiendo-texto">Escribiendo...</p><p *ngIf="!estaEscribiendo(c.id) && c.profesional.nickname">&#64;{{ c.profesional.nickname }}</p></div></header>
+            <header class="chat-header"><button class="button button-secondary chat-volver" (click)="cerrarChat()" aria-label="Volver a conversaciones">‹</button><ng-container *ngTemplateOutlet="fotoChat; context: {$implicit: c.profesional}"></ng-container><div class="person-copy"><strong>{{ c.profesional.nombrePublico || c.profesional.nickname }}</strong><p *ngIf="estaEscribiendo(c.id)" class="chat-escribiendo-texto">Escribiendo...</p><p *ngIf="!estaEscribiendo(c.id) && subtitulo(c.profesional)">{{subtitulo(c.profesional)}}<ng-container *ngIf="esSecretariaId(c.id) && c.profesional.nickname"> · &#64;{{c.profesional.nickname}}</ng-container></p></div></header>
             <div class="chat-historial" #historialChat (scroll)="marcarVisibles()">
               <button *ngIf="hayMasChat" class="button button-secondary chat-anteriores" [disabled]="cargandoHistorial" (click)="cargarHistorial(true)">Cargar mensajes anteriores</button>
               <p *ngIf="cargandoHistorial && !mensajes.length">Cargando mensajes...</p>
               <p *ngIf="!cargandoHistorial && !mensajes.length">Todavía no hay mensajes.</p>
               <ng-container *ngFor="let m of mensajes; let i = index; trackBy: porId">
                 <div class="chat-dia" *ngIf="i === 0 || (m.createdAt | date:'yyyy-MM-dd') !== (mensajes[i - 1].createdAt | date:'yyyy-MM-dd')"><span>{{ m.createdAt | date:'dd/MM/yyyy' }}</span></div>
-                <div class="chat-linea" [class.propio]="m.enviadoPorMi"><div class="chat-burbuja"><div class="chat-clinica" *ngIf="m.comparticionId; else mensajeNormal">
+                <div class="chat-linea" [class.propio]="m.enviadoPorMi"><div class="chat-burbuja"><div class="chat-clinica" *ngIf="m.comparticionId && !esSecretariaId(c.id); else mensajeNormal">
                     <strong>Historia clínica compartida</strong><span>Acceso clínico protegido · Solo lectura</span>
                     <button type="button" (click)="abrirHistoria(m)">Ver historia clínica</button>
                   </div><ng-template #mensajeNormal><div class="chat-contenido" *ngIf="m.contenido">{{ m.contenido }}</div></ng-template>
@@ -89,7 +90,7 @@
                 </div>
               </div>
             </div>
-            <p class="chat-restringido" *ngIf="!c.puedeEnviar">No podés enviar mensajes a este profesional actualmente.</p>
+            <p class="chat-restringido" *ngIf="!c.puedeEnviar">No podés enviar mensajes a este contacto actualmente.</p>
             <form class="chat-composer" *ngIf="c.puedeEnviar" (ngSubmit)="enviarChat()">
               <div class="adjuntos-pendientes" *ngIf="adjuntos.length">
                 <div class="adjunto-pendiente" *ngFor="let a of adjuntos; let i = index">
@@ -100,7 +101,7 @@
               </div>
               <div class="composer-fila">
                 <input #selectorArchivos type="file" hidden multiple accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.webp" (change)="seleccionarArchivos($event)" [disabled]="enviandoChat">
-                <button type="button" class="button button-secondary chat-adjuntar" (click)="selectorArchivos.click()" [disabled]="enviandoChat || adjuntos.length >= 5" title="Adjuntar archivos (máximo 5 de 15 MB)" aria-label="Adjuntar archivos"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-9 9a6 6 0 0 1-8.5-8.5l10-10a4 4 0 0 1 5.7 5.7l-10 10a2 2 0 0 1-2.8-2.8l9-9"/></svg></button>
+                <button *ngIf="!esSecretariaId(c.id)" type="button" class="button button-secondary chat-adjuntar" (click)="selectorArchivos.click()" [disabled]="enviandoChat || adjuntos.length >= 5" title="Adjuntar archivos (máximo 5 de 15 MB)" aria-label="Adjuntar archivos"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-9 9a6 6 0 0 1-8.5-8.5l10-10a4 4 0 0 1 5.7 5.7l-10 10a2 2 0 0 1-2.8-2.8l9-9"/></svg></button>
                 <textarea name="mensaje" [ngModel]="borrador" (ngModelChange)="cambiarBorrador($event)" (blur)="detenerEscritura()" maxlength="4000" rows="2" placeholder="Escribí un mensaje..." aria-label="Mensaje" [disabled]="enviandoChat" (keydown)="teclaChat($event)"></textarea>
                 <button class="button button-primary" type="submit" [disabled]="!puedeEnviarChat">{{ enviandoChat ? 'Enviando...' : 'Enviar' }}</button>
               </div>
@@ -109,30 +110,30 @@
           </ng-container>
         </div>
       </section>
-      <section class="panel" *ngIf="pestana === 'contactos'"><h2>Mis contactos</h2><p *ngIf="!contactos.length">Todavía no tenés contactos en tu red.</p>
-        <article class="person-row" *ngFor="let c of contactos"><ng-container *ngTemplateOutlet="persona; context: {$implicit: c.profesional}"></ng-container><div class="person-actions"><button class="button button-primary" type="button" [disabled]="abriendoChat || enviandoChat" (click)="iniciarChat(c.profesional)">Enviar mensaje</button><button class="button button-secondary" type="button" [disabled]="operando" (click)="eliminar(c.id)">Eliminar contacto</button><button class="button button-danger" type="button" [disabled]="operando" (click)="bloquear(c.profesional.profesionalId)">Bloquear</button></div></article>
+      <section class="panel" *ngIf="pestana === 'contactos'"><h2>Mis contactos</h2><input class="search-input" type="search" [(ngModel)]="filtroContactos" placeholder="Buscar contacto por nombre o nickname" aria-label="Buscar contacto"><p *ngIf="!contactosFiltrados.length">{{filtroContactos ? "No encontramos coincidencias." : "Todavía no tenés contactos en tu red."}}</p>
+        <article class="person-row" *ngFor="let c of contactosFiltrados; trackBy: porId"><ng-container *ngTemplateOutlet="persona; context: {$implicit: c.profesional}"></ng-container><div class="person-actions"><button class="button button-primary" type="button" [disabled]="abriendoChat || enviandoChat" (click)="iniciarChat(c.profesional)">Enviar mensaje</button><button class="button button-secondary" type="button" [disabled]="operando" (click)="eliminar(c.id)">Eliminar contacto</button><button class="button button-danger" type="button" [disabled]="operando" (click)="bloquear(c.profesional.profesionalId)">Bloquear</button></div></article>
       </section>
       <section class="panel" *ngIf="pestana === 'solicitudes'"><h2>Solicitudes recibidas</h2><p *ngIf="!recibidas.length">No tenés solicitudes recibidas pendientes.</p>
-        <article class="person-row" *ngFor="let s of recibidas"><ng-container *ngTemplateOutlet="persona; context: {$implicit: s.profesional}"></ng-container><div class="person-actions"><button type="button" class="button button-primary" [disabled]="operando" (click)="aceptar(s.id)">Aceptar</button><button type="button" class="button button-secondary" [disabled]="operando" (click)="rechazar(s.id)">Rechazar</button></div></article>
+        <article class="person-row" *ngFor="let s of recibidas; trackBy: porId"><ng-container *ngTemplateOutlet="persona; context: {$implicit: s.profesional}"></ng-container><div class="person-actions"><button type="button" class="button button-primary" [disabled]="operando" (click)="aceptar(s.id)">Aceptar</button><button type="button" class="button button-secondary" [disabled]="operando" (click)="rechazar(s.id)">Rechazar</button></div></article>
         <h2 class="section-heading">Solicitudes enviadas</h2><p *ngIf="!enviadas.length">No tenés solicitudes enviadas pendientes.</p>
-        <article class="person-row" *ngFor="let s of enviadas"><ng-container *ngTemplateOutlet="persona; context: {$implicit: s.profesional}"></ng-container><button type="button" class="button button-secondary" [disabled]="operando" (click)="cancelar(s.id)">Cancelar solicitud</button></article>
+        <article class="person-row" *ngFor="let s of enviadas; trackBy: porId"><ng-container *ngTemplateOutlet="persona; context: {$implicit: s.profesional}"></ng-container><button type="button" class="button button-secondary" [disabled]="operando" (click)="cancelar(s.id)">Cancelar solicitud</button></article>
       </section>
-      <section class="panel" *ngIf="pestana === 'explorar'"><h2>Explorar profesionales</h2><p>Buscá por nickname, nombre o matrícula.</p>
-        <label for="red-search" class="search-label">Buscar profesionales</label><input class="search-input" id="red-search" type="search" [ngModel]="busqueda" (ngModelChange)="busqueda = $event; buscar()" placeholder="Nombre, nickname o matrícula" autocomplete="off">
+      <section class="panel" *ngIf="pestana === 'explorar'"><h2>Explorar</h2><p>Buscá por nombre, nickname, matrícula u organización.</p>
+        <label for="red-search" class="search-label">Buscar personas</label><input class="search-input" id="red-search" type="search" [ngModel]="busqueda" (ngModelChange)="busqueda = $event; buscar()" placeholder="Nombre, nickname o matrícula" autocomplete="off">
         <p *ngIf="buscando" role="status">Buscando...</p><p *ngIf="errorBusqueda" class="error-text" role="alert">{{ errorBusqueda }} <button class="button button-secondary" type="button" (click)="buscar()">Reintentar</button></p>
-        <p *ngIf="busqueda.trim().length < 2">Ingresá al menos dos caracteres.</p><p *ngIf="busqueda.trim().length >= 2 && !buscando && !errorBusqueda && !resultados.length">No encontramos profesionales en esta página.</p>
+        <p *ngIf="busqueda.trim().length < 2">Ingresá al menos dos caracteres.</p><p *ngIf="busqueda.trim().length >= 2 && !buscando && !errorBusqueda && !resultados.length">No encontramos personas en esta página.</p>
         <article class="person-row" *ngFor="let r of resultados"><ng-container *ngTemplateOutlet="persona; context: {$implicit: r}"></ng-container><div class="person-actions">
-          <span *ngIf="r.estadoConexion === 'Aceptada'" class="success-text">Conectado</span>
+          <span *ngIf="r.estadoConexion === 'Aceptada'" class="success-text">Conectado</span><button *ngIf="r.estadoConexion === 'Aceptada'" class="button button-primary" type="button" [disabled]="abriendoChat || enviandoChat" (click)="iniciarChat(r)">Enviar mensaje</button>
           <span *ngIf="r.estadoConexion === 'Pendiente'">{{ r.solicitudEnviadaPorMi ? 'Solicitud enviada' : 'Solicitud recibida' }}</span>
           <button *ngIf="r.estadoConexion !== 'Aceptada' && r.estadoConexion !== 'Pendiente'" type="button" class="button button-primary" [disabled]="operando" (click)="enviar(r)">Conectar</button>
-          <button type="button" class="button button-danger" [disabled]="operando" (click)="bloquear(r.profesionalId)">Bloquear</button>
+          <button *ngIf="!esSecretariaId(r.profesionalId) || r.conexionId" type="button" class="button button-danger" [disabled]="operando" (click)="bloquear(r.profesionalId)">Bloquear</button>
         </div></article>
         <div class="pagination" *ngIf="!buscando && !errorBusqueda && (pagina > 1 || hayMas)"><button type="button" class="button button-secondary" [disabled]="pagina <= 1" (click)="buscar(pagina - 1)">Anterior</button><span>Página {{ pagina }}</span><button type="button" class="button button-secondary" [disabled]="!hayMas" (click)="buscar(pagina + 1)">Siguiente</button></div>
       </section>
     </ng-container>
   </ng-container>
-  <ng-template #fotoChat let-persona><div class="avatar chat-avatar"><span>{{ iniciales(persona) }}</span><img *ngIf="persona.fotoUrl" [src]="persona.fotoUrl" alt="" (error)="fotoError($event)"></div></ng-template>
-  <ng-template #persona let-persona><ng-container *ngTemplateOutlet="fotoChat; context: {$implicit: persona}"></ng-container><div class="person-copy"><strong>{{ persona.nombrePublico || persona.nickname || 'Profesional' }}</strong><p *ngIf="persona.nickname">&#64;{{ persona.nickname }}</p><small *ngIf="persona.matricula">Matrícula: {{ persona.matricula }}</small></div></ng-template>
+  <ng-template #fotoChat let-persona><div class="avatar chat-avatar"><span>{{ iniciales(persona) }}</span><img *ngIf="persona.fotoUrl" [src]="persona.fotoUrl" alt="" (error)="fotoError($event)" (load)="fotoCarga($event)" referrerpolicy="no-referrer"></div></ng-template>
+  <ng-template #persona let-persona><ng-container *ngTemplateOutlet="fotoChat; context: {$implicit: persona}"></ng-container><div class="person-copy"><strong>{{ persona.nombrePublico || persona.nickname || 'Profesional' }}</strong><p *ngIf="subtitulo(persona)">{{subtitulo(persona)}}</p><small *ngIf="esSecretariaId(persona.profesionalId) && persona.nickname">&#64;{{persona.nickname}}</small><small *ngIf="persona.matricula">Matrícula: {{ persona.matricula }}</small></div></ng-template>
   <app-historia-clinica-compartida *ngIf="comparticionAbierta as id" [comparticionId]="id" (cerrar)="comparticionAbierta = null"></app-historia-clinica-compartida>
   <div class="vista-archivo" *ngIf="vistaImagen as vista" (click)="cerrarVista()">
     <div class="vista-archivo-panel" role="dialog" aria-label="Vista previa de imagen" (click)="$event.stopPropagation()">

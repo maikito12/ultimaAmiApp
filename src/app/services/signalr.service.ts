@@ -3,8 +3,6 @@ import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } fro
 import { Subject } from 'rxjs';
 import { AuthService } from './auth-service.service';
 import { environmentProduccion } from '../../environments/environment';
-
-
 @Injectable({ providedIn: 'root' })
 export class SignalrService {
   private readonly zone = inject(NgZone);

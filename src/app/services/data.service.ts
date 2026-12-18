@@ -16,7 +16,7 @@ import { environmentProduccion } from '../../environments/environment';
 })
 export class TurnosService {
 
-  // 🔥 CAMBIÁ ESTO POR TU BACKEND (n8n / Spring / etc)
+
 
 
 private readonly apiUrl = environmentProduccion.apiUrl;

@@ -1,4 +1,5 @@
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, combineLatest, map, Observable } from 'rxjs';
+import { RedSecretariaService } from '../services/red-secretaria.service';
 import { RedProfesionalNotificacionesService } from '../services/red-profesional-notificaciones.service';
 import { ConsultoriosService } from '../services/consultorios.service';
 
@@ -163,9 +164,16 @@ export class SidebarComponent
     private readonly consultoriosService:
       ConsultoriosService,
 
-    private readonly redProfesionalNotificaciones: RedProfesionalNotificacionesService
+    private readonly redProfesionalNotificaciones: RedProfesionalNotificacionesService,
+    private readonly redSecretaria: RedSecretariaService
+  ) {
+    this.totalRedCombinado$ = combineLatest([
+      this.redProfesionalNotificaciones.total$,
+      this.redSecretaria.total$
+    ]).pipe(map(([profesionales, secretarias]) => profesionales + secretarias));
+  }
 
-  ) {}
+  private readonly totalRedCombinado$: Observable<number>;
 
 
   // =====================================================
@@ -173,11 +181,12 @@ export class SidebarComponent
   // =====================================================
 
   get totalRedProfesional$() {
-    return this.redProfesionalNotificaciones.total$;
+    return this.esSecretaria ? this.redSecretaria.total$ : this.totalRedCombinado$;
   }
 
   ngOnDestroy(): void {
     this.redProfesionalNotificaciones.detener();
+    this.redSecretaria.detenerContador();
   }
 
   ngOnInit():
@@ -287,6 +296,7 @@ export class SidebarComponent
 
   get tieneAccesoRedProfesional(): boolean {
     return !!this.usuarioActual && (
+      this.esSecretaria ||
       this.organizacionesContexto.some(o =>
         Number(o.rol) === 2 || (Number(o.rol) === 1 && o.esProfesional)
       ) || (!this.esSecretaria && this.tieneCapacidadProfesional)
@@ -526,10 +536,15 @@ this.contextoService.sincronizarOrganizacionActual(
             this.cargandoOrganizaciones =
               false;
 
-            if (this.tieneAccesoRedProfesional) {
+            if (this.tieneAccesoRedProfesional && !this.esSecretaria) {
               this.redProfesionalNotificaciones.iniciar();
             } else {
               this.redProfesionalNotificaciones.detener();
+            }
+            if (this.esSecretaria || this.tieneCapacidadProfesional) {
+              this.redSecretaria.iniciarContador();
+            } else {
+              this.redSecretaria.detenerContador();
             }
 
           },
@@ -740,6 +755,7 @@ this.contextoService.sincronizarOrganizacionActual(
     } finally {
       // Logout siempre después del intento de finalizar (nunca antes).
       this.redProfesionalNotificaciones.detener();
+      this.redSecretaria.detenerContador();
       this.authService.logout();
       await this.router.navigate(['/login']);
       this.cerrandoSesion = false;

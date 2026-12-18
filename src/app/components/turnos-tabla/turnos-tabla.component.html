@@ -827,9 +827,11 @@
 
 
 
-          <tr
-
-            *ngFor="let turno of turnosFiltrados"
+          <ng-container *ngFor="let grupo of gruposTabla">
+          <tr *ngFor="let turno of grupo.turnos; let primero = first; let ultimo = last"
+            [class.agenda-grupo-inicio]="primero && mostrarCupos(turno)"
+            [class.agenda-grupo-multiple]="grupo.turnos.length > 1"
+            [class.agenda-grupo-ultimo]="ultimo"
 
             [class.row-cancelado]="
 
@@ -849,43 +851,23 @@
 
 
 
-            <td>
+            <td *ngIf="primero" class="agenda-hora-compartida" [attr.rowspan]="grupo.turnos.length" [class.agenda-hora-grupal]="mostrarCupos(turno)">
 
 
 
-              <div class="time-cell">
-
-
-
-                <span class="time-main">
-
-                  {{ obtenerHora(turno) }}
-
-                </span>
-
-
-
-                <span class="time-date">
-
-                  {{
-
-                    formatearFechaVisual(
-
-                      obtenerFechaTurno(turno)
-
-                    )
-
-                  }}
-
-                </span>
-
-                <span class="sobreturno-badge sobreturno-badge--hora"
-                      *ngIf="turno.esSobreturno === true">
-                  Sobreturno
-                </span>
-
-
-
+              <div class="time-cell agenda-hora-bloque">
+                <span class="time-main">{{ obtenerHora(turno) }}</span>
+                <span class="agenda-hora-fin" *ngIf="turno.horaFin">hasta {{ turno.horaFin.slice(0, 5) }}</span>
+                <div *ngIf="mostrarCupos(turno)" class="agenda-bloque-cupos">
+                  <span class="agenda-bloque-total">{{ turno.cuposOcupados }} de {{ turno.capacidad }} ocupados</span>
+                  <div class="agenda-medidor" aria-hidden="true">
+                    <span [style.width.%]="turno.cuposLibres === 0 ? 100 : (turno.cuposOcupados / turno.capacidad) * 100"></span>
+                  </div>
+                  <span class="agenda-restantes" [class.agenda-sin-cupos]="turno.cuposLibres === 0">
+                    {{ turno.cuposLibres === 0 ? 'Sin cupos' : turno.cuposLibres + (turno.cuposLibres === 1 ? ' libre' : ' libres') }}
+                  </span>
+                </div>
+                <span class="sobreturno-badge sobreturno-badge--hora" *ngIf="turno.esSobreturno === true">Sobreturno</span>
               </div>
 
 
@@ -954,6 +936,15 @@
 
               </div>
 
+              <div class="agenda-contexto-mobile">
+                <span class="agenda-modalidad" [class.agenda-virtual]="esVirtual(turno)">
+                  <i [class]="esVirtual(turno) ? 'ti ti-video' : 'ti ti-map-pin'" aria-hidden="true"></i>
+                  {{ esVirtual(turno) ? 'Virtual' : 'Presencial' }}
+                </span>
+                <span class="agenda-motivo" *ngIf="turno.motivoNombre">{{ turno.motivoNombre }}</span>
+                <a *ngIf="obtenerEnlaceVirtual(turno) as enlace" class="agenda-enlace"
+                   [href]="enlace" target="_blank" rel="noopener noreferrer">Videollamada ↗</a>
+              </div>
               <span class="sobreturno-badge sobreturno-badge--mobile"
                     *ngIf="turno.esSobreturno === true">
                 Sobreturno
@@ -975,7 +966,7 @@
 
 
 
-            <td>
+            <td *ngIf="primero" class="agenda-profesional-compartido" [attr.rowspan]="grupo.turnos.length">
 
 
 
@@ -1007,7 +998,7 @@
 
 
 
-            <td>
+            <td *ngIf="primero" class="agenda-especialidad-compartida" [attr.rowspan]="grupo.turnos.length">
 
 
 
@@ -1022,6 +1013,7 @@
                 {{ obtenerEspecialidad(turno) || '-' }}
 
               </span>
+              <span class="agenda-motivo" *ngIf="turno.motivoNombre">{{ turno.motivoNombre }}</span>
 
 
 
@@ -1039,7 +1031,7 @@
 
 
 
-            <td>
+            <td *ngIf="primero" class="agenda-sucursal-compartida" [attr.rowspan]="grupo.turnos.length">
 
 
 
@@ -1051,9 +1043,15 @@
 
               >
 
-                {{ obtenerSucursal(turno) || '-' }}
+                {{ esVirtual(turno) ? '' : (obtenerSucursal(turno) || '-') }}
 
               </span>
+              <span class="agenda-modalidad" [class.agenda-virtual]="esVirtual(turno)">
+                <i [class]="esVirtual(turno) ? 'ti ti-video' : 'ti ti-map-pin'" aria-hidden="true"></i>
+                {{ esVirtual(turno) ? 'Virtual' : 'Presencial' }}
+              </span>
+              <a *ngIf="obtenerEnlaceVirtual(turno) as enlace" class="agenda-enlace"
+                 [href]="enlace" target="_blank" rel="noopener noreferrer">Videollamada ↗</a>
 
 
 
@@ -1320,6 +1318,7 @@
 
 
 
+        </ng-container>
         </tbody>
 
 
@@ -1718,235 +1717,49 @@
 
 
 
-            <article
-
-              class="calendar-event"
-
-              *ngFor="
-
-                let turno of obtenerTurnosDia(dia.fecha)
-
-              "
-
-              [ngClass]="
-
-                obtenerClaseEstado(
-
-                  turno.estado
-
-                )
-
-              "
-
-              (click)="verDetalle(turno)"
-
-              tabindex="0"
-
-              role="button"
-
-            >
-
-
-
-              <!-- =========================================== -->
-
-              <!-- HORA + ESTADO -->
-
-              <!-- =========================================== -->
-
-
-
+            <article class="calendar-event agenda-evento"
+              *ngFor="let grupo of obtenerGruposDia(dia.fecha)"
+              [ngClass]="grupo.turnos.length === 1 ? obtenerClaseEstado(grupo.principal.estado) : 'agenda-multiple'">
               <div class="event-top">
-
-
-
-                <div class="event-time">
-
-                  {{ obtenerHora(turno) }}
-
+                <div class="event-time">{{ obtenerRangoHora(grupo.principal) }}</div>
+                <span class="agenda-modalidad" [class.agenda-virtual]="esVirtual(grupo.principal)">
+                  <i [class]="esVirtual(grupo.principal) ? 'ti ti-video' : 'ti ti-map-pin'" aria-hidden="true"></i>
+                  {{ esVirtual(grupo.principal) ? 'Virtual' : 'Presencial' }}
+                </span>
+              </div>
+              <span class="event-specialty" *ngIf="obtenerEspecialidad(grupo.principal)"
+                    [title]="obtenerEspecialidad(grupo.principal)">{{ obtenerEspecialidad(grupo.principal) }}</span>
+              <span class="agenda-motivo" *ngIf="grupo.principal.motivoNombre">{{ grupo.principal.motivoNombre }}</span>
+              <span class="event-professional" *ngIf="modoAgenda === 'todos' && obtenerProfesional(grupo.principal)"
+                    [title]="obtenerProfesional(grupo.principal)">{{ obtenerProfesional(grupo.principal) }}</span>
+              <span class="event-branch" *ngIf="!esVirtual(grupo.principal) && obtenerSucursal(grupo.principal)"
+                    [title]="obtenerSucursal(grupo.principal)">{{ obtenerSucursal(grupo.principal) }}</span>
+              <div *ngIf="mostrarCupos(grupo.principal)" class="agenda-capacidad-panel">
+                <span class="agenda-capacidad" [class.agenda-capacidad-llena]="grupo.principal.cuposLibres === 0">
+                  {{ grupo.principal.cuposOcupados }}/{{ grupo.principal.capacidad }} ocupados
+                </span>
+                <div class="agenda-medidor" aria-hidden="true">
+                  <span [style.width.%]="grupo.principal.cuposLibres === 0 ? 100 :
+                    (grupo.principal.cuposOcupados / grupo.principal.capacidad) * 100"></span>
                 </div>
-
-
-
-
-
-                <span
-
-                  class="event-status-dot"
-
-                  [title]="obtenerTextoEstado(turno.estado)"
-
-                ></span>
-
-
-
-              </div>
-
-              <span class="sobreturno-badge sobreturno-badge--calendario"
-                    *ngIf="turno.esSobreturno === true">
-                Sobreturno
-              </span>
-
-
-
-
-
-              <!-- =========================================== -->
-
-              <!-- PACIENTE -->
-
-              <!-- =========================================== -->
-
-
-
-              <strong
-
-                class="event-patient"
-
-                [title]="obtenerPaciente(turno)"
-
-              >
-
-                {{ obtenerPaciente(turno) }}
-
-              </strong>
-
-
-
-
-
-              <!-- =========================================== -->
-
-              <!-- ESPECIALIDAD -->
-
-              <!-- =========================================== -->
-
-
-
-              <span
-
-                class="event-specialty"
-
-                *ngIf="obtenerEspecialidad(turno)"
-
-                [title]="obtenerEspecialidad(turno)"
-
-              >
-
-                {{ obtenerEspecialidad(turno) }}
-
-              </span>
-
-
-
-
-
-              <!-- =========================================== -->
-
-              <!-- PROFESIONAL -->
-
-              <!-- =========================================== -->
-
-
-
-              <span
-
-                class="event-professional"
-
-                *ngIf="
-
-                  modoAgenda === 'todos' &&
-
-                  obtenerProfesional(turno)
-
-                "
-
-                [title]="obtenerProfesional(turno)"
-
-              >
-
-                {{ obtenerProfesional(turno) }}
-
-              </span>
-
-
-
-
-
-              <!-- =========================================== -->
-
-              <!-- SUCURSAL -->
-
-              <!-- =========================================== -->
-
-
-
-              <span
-
-                class="event-branch"
-
-                *ngIf="obtenerSucursal(turno)"
-
-                [title]="obtenerSucursal(turno)"
-
-              >
-
-                {{ obtenerSucursal(turno) }}
-
-              </span>
-
-
-
-
-
-              <!-- =========================================== -->
-
-              <!-- ESTADO -->
-
-              <!-- =========================================== -->
-
-
-
-              <div class="event-footer">
-
-
-
-                <span
-
-                  class="event-status"
-
-                  [ngClass]="
-
-                    obtenerClaseEstado(
-
-                      turno.estado
-
-                    )
-
-                  "
-
-                >
-
-                  {{ obtenerTextoEstado(turno.estado) }}
-
+                <span class="agenda-restantes">
+                  {{ grupo.principal.cuposLibres === 0 ? 'Sin cupos restantes' :
+                    grupo.principal.cuposLibres + (grupo.principal.cuposLibres === 1 ? ' cupo restante' : ' cupos restantes') }}
                 </span>
-
-
-
-
-
-                <span class="event-arrow">
-
-                  →
-
-                </span>
-
-
-
               </div>
-
-
-
+              <div class="agenda-pacientes">
+                <button type="button" class="agenda-paciente" *ngFor="let turno of grupo.turnos"
+                        (click)="verDetalle(turno)" [attr.aria-label]="'Ver turno de ' + obtenerPaciente(turno)">
+                  <span class="sobreturno-badge sobreturno-badge--calendario" *ngIf="turno.esSobreturno === true">Sobreturno</span>
+                  <strong class="event-patient" [title]="obtenerPaciente(turno)">{{ obtenerPaciente(turno) }}</strong>
+                  <span class="event-footer">
+                    <span class="event-status" [ngClass]="obtenerClaseEstado(turno.estado)">{{ obtenerTextoEstado(turno.estado) }}</span>
+                    <span class="event-arrow" aria-hidden="true">→</span>
+                  </span>
+                </button>
+              </div>
+              <a *ngIf="obtenerEnlaceVirtual(grupo.principal) as enlace" class="agenda-enlace"
+                 [href]="enlace" target="_blank" rel="noopener noreferrer">Ingresar a videollamada ↗</a>
             </article>
 
 

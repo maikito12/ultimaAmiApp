@@ -48,6 +48,8 @@ export interface IniciarWhatsAppOAuthRespuesta {
   expiresInSeconds: number;
 }
 
+export type EstiloAutomatizacion = "Profesional" | "Cercano";
+
 export interface Automatizacion {
   id: string;
 
@@ -56,6 +58,7 @@ export interface Automatizacion {
   nombre: string;
 
   evento: string;
+  estilo?: EstiloAutomatizacion | null;
 
   anticipacionMinutos: number | null;
 
@@ -100,6 +103,7 @@ export interface GuardarAutomatizacionPayload {
   nombre: string;
 
   evento: string;
+  estilo?: EstiloAutomatizacion | null;
 
   anticipacionMinutos: number | null;
 
@@ -233,22 +237,38 @@ export class AutomatizacionesService {
     `${environmentProduccion.apiUrl}/whatsapp/plantillas`;
 
 
+  consultarActualizacionPlantillas(profesionalId: string | null): Observable<{ faltantes: number }> {
+    const params = profesionalId ? new HttpParams().set('profesionalId', profesionalId) : new HttpParams();
+    return this.http.get<{ faltantes: number }>(
+      `${this.apiPlantillasBaseUrl}/actualizacion-disponible`, { params });
+  }
+
+  actualizarPlantillasTexto(profesionalId: string | null): Observable<{ errores: number }> {
+    const params = profesionalId ? new HttpParams().set('profesionalId', profesionalId) : new HttpParams();
+    return this.http.post<{ errores: number }>(
+      `${this.apiPlantillasBaseUrl}/instalar-predeterminadas`, null, { params });
+  }
+
   // Consulta el estado real de la plantilla en la WABA autorizada.
   obtenerEstadoPlantillaWhatsApp(
-    evento: string, tipo: 'Video' | 'Mensaje', profesionalId: string | null = null
+    evento: string, tipo: 'Video' | 'Mensaje', profesionalId: string | null = null,
+    estilo: EstiloAutomatizacion | null = null, modalidad: 'Presencial' | 'Virtual' | null = null
   ): Observable<EstadoPlantillaWhatsAppRespuesta> {
     let params = new HttpParams().set('evento', evento).set('tipo', tipo);
     if (profesionalId) params = params.set('profesionalId', profesionalId);
+    if (estilo) params = params.set('estilo', estilo);
+    if (modalidad) params = params.set('modalidad', modalidad);
     return this.http.get<EstadoPlantillaWhatsAppRespuesta>(
       `${this.apiPlantillasBaseUrl}/estado`, { params });
   }
 
   // Solo indica el evento: el servidor resuelve el WABA, token y muestra.
   solicitarPlantillaVideo(
-    evento: string, profesionalId: string | null = null
+    evento: string, profesionalId: string | null = null,
+    estilo: EstiloAutomatizacion | null = null, modalidad: "Presencial" | "Virtual" | null = null
   ): Observable<EstadoPlantillaWhatsAppRespuesta> {
     return this.http.post<EstadoPlantillaWhatsAppRespuesta>(
-      `${this.apiPlantillasBaseUrl}/instalar-video`, { evento, profesionalId });
+      `${this.apiPlantillasBaseUrl}/instalar-video`, { evento, profesionalId, estilo, modalidad });
   }
 
   constructor(

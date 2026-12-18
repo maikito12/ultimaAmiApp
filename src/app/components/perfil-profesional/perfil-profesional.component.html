@@ -628,6 +628,55 @@
 
 
 
+          <div class="profile-summary-section">
+            <div class="profile-summary-section-header">
+              <div>
+                <span class="summary-section-label">ATENCIÓN VIRTUAL</span>
+                <h3>{{ perfil.atencionVirtualHabilitada ? 'Atención virtual habilitada' : 'Atención virtual deshabilitada' }}</h3>
+                <p class="summary-section-description">{{ perfil.enlaceVideollamada ? 'Enlace de videollamada configurado.' : 'Sin enlace de videollamada configurado.' }}</p>
+              </div>
+              <button type="button" class="summary-edit-button" *ngIf="!editandoAtencionVirtual" (click)="abrirAtencionVirtual()">
+                {{ perfil.enlaceVideollamada ? 'Editar' : 'Configurar' }}
+              </button>
+              <button type="button" class="profile-collapse-button" *ngIf="!editandoAtencionVirtual" (click)="alternarResumen('virtual')" [attr.aria-expanded]="!!resumenAbierto['virtual']" aria-controls="resumen-virtual">
+                <span>{{ resumenAbierto['virtual'] ? 'Ocultar' : 'Ver detalle' }}</span>
+                <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['virtual']" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="profile-collapse-body" id="resumen-virtual" [hidden]="!resumenAbierto['virtual'] || editandoAtencionVirtual">
+              <div class="online-setting-row">
+                <div class="online-setting-copy">
+                  <strong>Atención virtual</strong>
+                  <span>{{ perfil.atencionVirtualHabilitada ? 'Habilitada' : 'Deshabilitada' }}</span>
+                </div>
+              </div>
+              <div class="online-setting-row">
+                <div class="online-setting-copy" style="min-width: 0; overflow-wrap: anywhere;">
+                  <strong>Enlace de videollamada</strong>
+                  <span>{{ perfil.enlaceVideollamada || 'Sin enlace configurado.' }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="virtual-inline-editor" *ngIf="editandoAtencionVirtual">
+              <div class="online-setting-row">
+                <div class="online-setting-copy"><strong>Habilitar atención virtual</strong><span>Permití consultas por videollamada.</span></div>
+                <label class="profile-switch">
+                  <input type="checkbox" aria-label="Habilitar atención virtual" [(ngModel)]="atencionVirtualEdicion.habilitada" [disabled]="guardandoAtencionVirtual">
+                  <span class="profile-switch-slider"></span>
+                </label>
+              </div>
+              <div class="form-group">
+                <label for="enlaceVirtualInline">Enlace de videollamada</label>
+                <input id="enlaceVirtualInline" type="url" maxlength="2000" placeholder="https://meet.google.com/..." [(ngModel)]="atencionVirtualEdicion.enlace" [disabled]="guardandoAtencionVirtual">
+                <small>Usá un enlace HTTPS. La disponibilidad depende de los permisos, motivos y horarios de cada organización.</small>
+              </div>
+              <div class="virtual-inline-actions">
+                <button type="button" class="secondary-button" [disabled]="guardandoAtencionVirtual" (click)="cancelarAtencionVirtual()">Cancelar</button>
+                <button type="button" class="primary-button" [disabled]="guardandoAtencionVirtual" (click)="guardarAtencionVirtual()">{{ guardandoAtencionVirtual ? 'Guardando...' : 'Guardar cambios' }}</button>
+              </div>
+            </div>
+          </div>
+
           <!-- ESPECIALIDADES -->
 
 
@@ -655,6 +704,7 @@
                   Atención profesional
 
                 </h3>
+<p class="summary-section-description">Administrá tus especialidades y la duración de las consultas.</p>
 
               </div>
 
@@ -676,7 +726,13 @@
 
 
 
-            </div>
+            
+              <button type="button" class="profile-collapse-button" (click)="alternarResumen('especialidades')" [attr.aria-expanded]="resumenAbierto['especialidades']" aria-controls="resumen-especialidades">
+                <span>{{ resumenAbierto['especialidades'] ? 'Ocultar' : 'Ver detalle' }}</span>
+                <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['especialidades']" aria-hidden="true"></i>
+              </button>
+</div>
+<div class="profile-collapse-body" id="resumen-especialidades" [hidden]="!resumenAbierto['especialidades']">
 
 
 
@@ -789,6 +845,7 @@
 
 
           </div>
+</div>
 
 
 
@@ -819,6 +876,7 @@
                   Dónde atendés
 
                 </h3>
+<p class="summary-section-description">Administrá las sucursales y consultorios donde atendés.</p>
 
               </div>
 
@@ -840,7 +898,13 @@
 
 
 
-            </div>
+            
+              <button type="button" class="profile-collapse-button" (click)="alternarResumen('sucursales')" [attr.aria-expanded]="resumenAbierto['sucursales']" aria-controls="resumen-sucursales">
+                <span>{{ resumenAbierto['sucursales'] ? 'Ocultar' : 'Ver detalle' }}</span>
+                <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['sucursales']" aria-hidden="true"></i>
+              </button>
+</div>
+<div class="profile-collapse-body" id="resumen-sucursales" [hidden]="!resumenAbierto['sucursales']">
 
 
 
@@ -929,6 +993,7 @@
 
 
           </div>
+</div>
 
 
 
@@ -959,6 +1024,7 @@
                   Tus horarios de atención
 
                 </h3>
+<p class="summary-section-description">Consultá y configurá tu disponibilidad semanal.</p>
 
               </div>
 
@@ -980,7 +1046,13 @@
 
 
 
-            </div>
+            
+              <button type="button" class="profile-collapse-button" (click)="alternarResumen('horarios')" [attr.aria-expanded]="resumenAbierto['horarios']" aria-controls="resumen-horarios">
+                <span>{{ resumenAbierto['horarios'] ? 'Ocultar' : 'Ver detalle' }}</span>
+                <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['horarios']" aria-hidden="true"></i>
+              </button>
+</div>
+<div class="profile-collapse-body" id="resumen-horarios" [hidden]="!resumenAbierto['horarios']">
 
 
 
@@ -1129,10 +1201,53 @@
 
 
           </div>
+</div>
 
 
 
         <!-- ======================================= -->
+
+          <!-- DESCANSO ENTRE TURNOS -->
+          <div class="profile-summary-section descanso-section" *ngIf="!esSecretaria">
+            <div class="profile-summary-section-header">
+              <div>
+                <span class="summary-section-label">DESCANSO ENTRE TURNOS</span>
+                <h3>{{ (perfil.descansoEntreTurnosMinutos ?? 0) === 0 ? 'Sin descanso adicional' : perfil.descansoEntreTurnosMinutos + ' minutos entre turnos' }}</h3>
+                <p class="summary-section-description">Reservá un tiempo entre consultas, sin modificar su duración.</p>
+              </div>
+              <button type="button" class="summary-edit-button" *ngIf="!editandoDescanso" (click)="abrirDescanso()">Editar</button>
+              <button type="button" class="profile-collapse-button" *ngIf="!editandoDescanso" (click)="alternarResumen('descanso')" [attr.aria-expanded]="!!resumenAbierto['descanso']" aria-controls="resumen-descanso">
+                <span>{{ resumenAbierto['descanso'] ? 'Ocultar' : 'Ver detalle' }}</span>
+                <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['descanso']" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="profile-collapse-body" id="resumen-descanso" [hidden]="!resumenAbierto['descanso'] || editandoDescanso">
+              <p class="descanso-ayuda">Se aplica a las consultas presenciales y virtuales de todas tus sucursales y organizaciones. Los turnos ya reservados conservan sus horarios.</p>
+            </div>
+            <div class="virtual-inline-editor" *ngIf="editandoDescanso">
+              <fieldset class="descanso-opciones">
+                <legend>Tiempo entre consultas</legend>
+                <div class="descanso-grid">
+                  <label *ngFor="let minutos of opcionesDescanso" class="descanso-opcion" [class.descanso-seleccionado]="descansoEdicion === minutos">
+                    <input type="radio" name="descansoMinutos" [value]="minutos" [(ngModel)]="descansoEdicion" [disabled]="guardandoDescanso">
+                    <span><strong>{{ minutos === 0 ? 'Sin descanso' : minutos + ' min' }}</strong></span>
+                  </label>
+                </div>
+              </fieldset>
+              <div class="descanso-ejemplo">
+                <i class="far fa-clock" aria-hidden="true"></i>
+                <div>
+                  <strong>Ejemplo: consulta de 10:15 a 10:30</strong>
+                  <span>Próxima consulta a partir de las {{ descansoEdicion === 0 ? '10:30' : '10:' + (30 + descansoEdicion) }}.</span>
+                </div>
+              </div>
+              <p class="descanso-ayuda">No reduce los cupos de un mismo grupo. Se aplica a nuevas reservas y cambios de horario.</p>
+              <div class="virtual-inline-actions">
+                <button type="button" class="secondary-button" [disabled]="guardandoDescanso" (click)="cancelarDescanso()">Cancelar</button>
+                <button type="button" class="primary-button" [disabled]="guardandoDescanso || guardandoAtencionVirtual" (click)="guardarDescanso()">{{ guardandoDescanso ? 'Guardando...' : 'Guardar cambios' }}</button>
+              </div>
+            </div>
+          </div>
 
           <!-- CONFIGURACIÓN DE SOBRETURNOS -->
           <div class="profile-summary-section sobreturnos-section" *ngIf="!esSecretaria">
@@ -1140,7 +1255,7 @@
               <div>
                 <span class="summary-section-label">SOBRETURNOS</span>
                 <h3>Configuración de sobreturnos</h3>
-                <p class="sobreturnos-intro">Administrá los turnos adicionales que se pueden asignar manualmente en tu agenda.</p>
+                <p class="sobreturnos-intro summary-section-description">Administrá los turnos adicionales que se pueden asignar manualmente en tu agenda.</p>
               </div>
               <button type="button" class="sobreturnos-editar"
                 [class.primary-button]="!editandoSobreturnos"
@@ -1148,11 +1263,17 @@
                 *ngIf="sobreturnos && !cargandoSobreturnos"
                 [disabled]="guardandoSobreturnos"
                 [attr.aria-expanded]="editandoSobreturnos"
-                (click)="alternarEdicionSobreturnos()">
+                (click)="resumenAbierto['sobreturnos'] = true; alternarEdicionSobreturnos()">
                 <i class="fas" [class.fa-cog]="!editandoSobreturnos" [class.fa-times]="editandoSobreturnos" aria-hidden="true"></i>
-                {{ editandoSobreturnos ? 'Cancelar' : 'Configurar sobreturnos' }}
+                {{ editandoSobreturnos ? 'Cancelar' : 'Configurar' }}
               </button>
-            </div>
+            
+              <button type="button" class="profile-collapse-button" (click)="alternarResumen('sobreturnos')" [attr.aria-expanded]="resumenAbierto['sobreturnos']" aria-controls="resumen-sobreturnos">
+                <span>{{ resumenAbierto['sobreturnos'] ? 'Ocultar' : 'Ver detalle' }}</span>
+                <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['sobreturnos']" aria-hidden="true"></i>
+              </button>
+</div>
+<div class="profile-collapse-body" id="resumen-sobreturnos" [hidden]="!resumenAbierto['sobreturnos']">
 
             <div class="online-settings-loading" *ngIf="cargandoSobreturnos">
               <div class="loading-spinner"></div>
@@ -1275,6 +1396,7 @@
               </ng-template>
             </ng-container>
           </div>
+</div>
 
         <!-- RESERVA ONLINE - RESUMEN -->
 
@@ -1305,6 +1427,7 @@
                 Cómo recibís turnos desde la página pública
 
               </h3>
+<p class="summary-section-description">Administrá la recepción de turnos y la anticipación de las reservas.</p>
 
             </div>
 
@@ -1326,7 +1449,13 @@
 
 
 
-          </div>
+          
+              <button type="button" class="profile-collapse-button" (click)="alternarResumen('reserva')" [attr.aria-expanded]="resumenAbierto['reserva']" aria-controls="resumen-reserva">
+                <span>{{ resumenAbierto['reserva'] ? 'Ocultar' : 'Ver detalle' }}</span>
+                <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['reserva']" aria-hidden="true"></i>
+              </button>
+</div>
+<div class="profile-collapse-body" id="resumen-reserva" [hidden]="!resumenAbierto['reserva']">
 
 
 
@@ -1733,6 +1862,7 @@
 
 
         </div>
+</div>
 
 
 
@@ -1740,7 +1870,21 @@
 
         <!-- ======================================= -->
 
-        <!-- OBRAS SOCIALES - RESUMEN -->
+        <div class="profile-summary-section profile-motivos-section" *ngIf="puedeConfigurarMotivos && profesionalOrganizacionId">
+  <div class="profile-summary-section-header">
+    <div><span class="summary-section-label">MOTIVOS DE CONSULTA</span><h3>Configuración de consultas</h3>
+<p class="summary-section-description">Administrá los motivos de consulta y sus condiciones.</p></div>
+    <button type="button" class="profile-collapse-button" (click)="alternarResumen('motivos')" [attr.aria-expanded]="resumenAbierto['motivos']" aria-controls="resumen-motivos">
+      {{ resumenAbierto['motivos'] ? 'Ocultar' : 'Ver detalle' }} <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['motivos']" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="profile-collapse-body" id="resumen-motivos" [hidden]="!resumenAbierto['motivos']">
+<app-profesional-motivos
+          [profesionalOrganizacionId]="profesionalOrganizacionId">
+        </app-profesional-motivos>
+  </div>
+</div>
+<!-- OBRAS SOCIALES - RESUMEN -->
 
         <!-- ======================================= -->
 
@@ -1769,6 +1913,7 @@
                 Coberturas que atendés
 
               </h3>
+<p class="summary-section-description">Administrá las obras sociales que aceptás.</p>
 
             </div>
 
@@ -1790,7 +1935,13 @@
 
 
 
-          </div>
+          
+              <button type="button" class="profile-collapse-button" (click)="alternarResumen('obras')" [attr.aria-expanded]="resumenAbierto['obras']" aria-controls="resumen-obras">
+                <span>{{ resumenAbierto['obras'] ? 'Ocultar' : 'Ver detalle' }}</span>
+                <i class="fas fa-chevron-down" [class.is-open]="resumenAbierto['obras']" aria-hidden="true"></i>
+              </button>
+</div>
+<div class="profile-collapse-body" id="resumen-obras" [hidden]="!resumenAbierto['obras']">
 
 
 
@@ -1915,10 +2066,12 @@
 
 
         </div>
+</div>
 
 
 
-          <!-- ESTADO -->
+          
+<!-- ESTADO -->
 
 
 
@@ -1970,7 +2123,7 @@
 
       <!-- MOTIVOS DE CONSULTA - INDEPENDIENTE DEL PERFIL COMPLETO -->
       <ng-container
-        *ngIf="puedeConfigurarMotivos &&
+        *ngIf="!configuracionCompleta && puedeConfigurarMotivos &&
                profesionalOrganizacionId &&
                !seccionEditando">
         <app-profesional-motivos
@@ -3310,6 +3463,21 @@
 
           </div>
 
+          <div class="virtual-profile-settings" *ngIf="!configuracionCompleta">
+            <h3><i class="fas fa-video" aria-hidden="true"></i> Atención virtual</h3>
+            <p>Configurá tu enlace de videollamada. La disponibilidad depende también de los permisos, motivos y horarios de cada organización.</p>
+            <label class="virtual-profile-toggle">
+              <input type="checkbox" [(ngModel)]="perfil.atencionVirtualHabilitada" [disabled]="guardando">
+              <span>Habilitar atención virtual</span>
+            </label>
+            <div class="form-group">
+              <label for="enlaceVideollamada">Enlace de videollamada</label>
+              <input id="enlaceVideollamada" type="url" maxlength="2000" placeholder="https://meet.google.com/..." [(ngModel)]="perfil.enlaceVideollamada" [disabled]="guardando">
+              <small>Usá un enlace HTTPS. Podés conservarlo aunque deshabilites la atención virtual.</small>
+            </div>
+          </div>
+
+
 
 
         </div>
@@ -4532,61 +4700,25 @@
 
 
       <div class="schedule-form-group">
-
-
-
-        <label>
-
-          Especialidad
-
-        </label>
-
-
-
-        <select
-
-          [(ngModel)]="
-
-            nuevoHorarioProfesional.profesionalEspecialidadId
-
-          "
-
-        >
-
-
-
-          <option value="">
-
-            Seleccioná una especialidad
-
-          </option>
-
-
-
-          <option
-
-            *ngFor="
-
-              let especialidad of
-
-              especialidadesProfesional
-
-            "
-
-            [value]="especialidad.id"
-
-          >
-
-            {{ especialidad.especialidad }}
-
-          </option>
-
-
-
-        </select>
-
-
-
+        <div class="schedule-specialties-heading">
+          <label id="horario-especialidades-label">Especialidades</label>
+          <button type="button" class="schedule-specialties-all"
+            [disabled]="guardandoHorario || !especialidadesProfesional.length"
+            (click)="toggleTodasEspecialidadesHorario()">
+            {{ todasEspecialidadesHorarioSeleccionadas ? 'Quitar todas' : 'Seleccionar todas' }}
+          </button>
+        </div>
+        <span class="schedule-specialties-help">Elegí una o más especialidades que comparten este horario.</span>
+        <div class="schedule-specialties-list" role="group" aria-labelledby="horario-especialidades-label">
+          <label *ngFor="let especialidad of especialidadesProfesional" class="schedule-specialty-option"
+            [class.selected]="nuevoHorarioProfesional.profesionalEspecialidadIds.includes(especialidad.id)">
+            <input type="checkbox" [disabled]="guardandoHorario"
+              [checked]="nuevoHorarioProfesional.profesionalEspecialidadIds.includes(especialidad.id)"
+              (change)="toggleEspecialidadHorario(especialidad.id)">
+            <span>{{ especialidad.especialidad }}</span>
+          </label>
+          <p class="schedule-specialties-help" *ngIf="!especialidadesProfesional.length">No hay especialidades activas.</p>
+        </div>
       </div>
 
 
@@ -5019,7 +5151,7 @@
 
         class="add-schedule-button"
 
-        [disabled]="guardandoHorario"
+        [disabled]="guardandoHorario || cargandoHorarios || !nuevoHorarioProfesional.profesionalEspecialidadIds.length"
 
         (click)="guardarHorarioProfesional()"
 
